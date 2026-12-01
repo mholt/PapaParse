@@ -1052,9 +1052,11 @@ License: MIT
 				parserConfig.preview++;	// to compensate for header row
 
 			_input = input;
-			_parser = new Parser(parserConfig);
+			// Worker steps are delivered in batches; keep the cursor for each raw row.
+			var rowCursors = IS_PAPA_WORKER && _config.step ? new WeakMap() : null;
+			_parser = new Parser(parserConfig, rowCursors);
 			_results = _parser.parse(_input, baseIndex, ignoreLastRow);
-			processResults();
+			processResults(rowCursors);
 			return _paused ? { meta: { paused: true } } : (_results || { meta: { paused: false } });
 		};
 
@@ -1140,7 +1142,7 @@ License: MIT
 			return false;
 		}
 
-		function processResults()
+		function processResults(rowCursors)
 		{
 			if (_results && _delimiterError)
 			{
@@ -1157,6 +1159,9 @@ License: MIT
 
 			if (needsHeaderRow())
 				fillHeaderFields();
+
+			if (rowCursors)
+				_results.rowCursors = _results.data.map(function(row) { return rowCursors.get(row); });
 
 			return applyHeaderAndDynamicTypingAndTransformation();
 		}
@@ -1353,7 +1358,7 @@ License: MIT
 	}
 
 	/** The core parser implements speedy and correct CSV parsing */
-	function Parser(config)
+	function Parser(config, rowCursors)
 	{
 		// Unpack the config object
 		config = config || {};
@@ -1635,6 +1640,8 @@ License: MIT
 			{
 				data.push(row);
 				lastCursor = cursor;
+				if (rowCursors)
+					rowCursors.set(row, lastCursor + (baseIndex || 0));
 			}
 
 			/**
@@ -1808,7 +1815,7 @@ License: MIT
 					worker.userStep({
 						data: msg.results.data[i],
 						errors: msg.results.errors,
-						meta: msg.results.meta
+						meta: Object.assign({}, msg.results.meta, {cursor: msg.results.rowCursors[i]})
 					}, handle);
 					if (aborted)
 						break;
