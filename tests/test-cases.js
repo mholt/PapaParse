@@ -2658,8 +2658,8 @@ var CUSTOM_TESTS = [
 		}
 	},
 	{
-		description: "Step exposes cursor for workers",
-		expected: [452, 452, 452, 865, 865, 865, 1209, 1209],
+		description: "Step exposes each row cursor for chunked worker downloads",
+		expected: [129, 287, 452, 595, 727, 865, 1031, 1209],
 		disabled: !XHR_ENABLED,
 		run: function(callback) {
 			var updates = [];
@@ -2672,6 +2672,25 @@ var CUSTOM_TESTS = [
 				},
 				complete: function() {
 					callback(updates);
+				}
+			});
+		}
+	},
+	{
+		description: "Step exposes each row cursor for a file in a worker",
+		expected: [17, 22, 25],
+		disabled: !Papa.WORKERS_SUPPORTED,
+		run: function(callback) {
+			var metadata = [];
+			Papa.parse(new File(['id,value\n1,"a\nb"\n\n2,z\n3,q'], 'sample.csv'), {
+				header: true,
+				skipEmptyLines: true,
+				worker: true,
+				step: function(response) {
+					metadata.push(response.meta);
+				},
+				complete: function() {
+					callback(metadata.map(function(meta) { return meta.cursor; }));
 				}
 			});
 		}
