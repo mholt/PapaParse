@@ -1882,6 +1882,11 @@ describe('Parse Async Tests', function() {
 // Tests for Papa.unparse() function (JSON to CSV)
 var UNPARSE_TESTS = [
 	{
+		description: "Unparse can infer fields without mutating a frozen input object",
+		input: Object.freeze({data: '[{"a":1,"b":2}]'}),
+		expected: 'a,b\r\n1,2'
+	},
+	{
 		description: "A simple row",
 		notes: "Comma should be default delimiter",
 		input: [['A', 'b', 'c']],
