@@ -2148,6 +2148,30 @@ var UNPARSE_TESTS = [
 		expected: 'a,b\r\n1,2'
 	},
 	{
+		description: "Infer columns from the requested number of object rows",
+		input: [{a: 1}, {b: 2, a: 3}, {c: 4, b: 5}],
+		config: {columnScanRows: 2},
+		expected: 'a,b\r\n1,\r\n3,2\r\n,5'
+	},
+	{
+		description: "Scan every row in a data object when the first row is empty",
+		input: {data: [{}, {b: 2}, {a: 3, b: 4}]},
+		config: {columnScanRows: Infinity},
+		expected: 'b,a\r\n\r\n2,\r\n4,3'
+	},
+	{
+		description: "Explicit columns take precedence over scanning",
+		input: [{a: 1}, {b: 2}],
+		config: {columns: ['b'], columnScanRows: Infinity},
+		expected: 'b\r\n\r\n2'
+	},
+	{
+		description: "A missing scanned column is empty even if its name is inherited",
+		input: [{a: 1}, {constructor: 'second'}],
+		config: {columnScanRows: Infinity},
+		expected: 'a,constructor\r\n1,\r\n,second'
+	},
+	{
 		description: "Column option used to manually specify keys",
 		notes: "Should not throw any error when attempting to serialize key not present in object. Columns are different than keys of the first object. When an object is missing a key then the serialized value should be an empty string.",
 		input: [{a: 1, b: '2'}, {}, {a: 3, d: 'd', c: 4,}],
