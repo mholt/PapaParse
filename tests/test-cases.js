@@ -854,6 +854,24 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Header after skipped empty lines is transformed",
+		input: '\r\nA,B\r\na,b',
+		config: { header: true, skipEmptyLines: true, transformHeader: function(header) { return header.toLowerCase(); } },
+		expected: {
+			data: [{"a": "a", "b": "b"}],
+			errors: []
+		}
+	},
+	{
+		description: "Duplicate header names after skipped empty lines are renamed",
+		input: ' \r\nA,A\r\n1,2',
+		config: { header: true, skipEmptyLines: 'greedy' },
+		expected: {
+			data: [{"A": "1", "A_1": "2"}],
+			errors: []
+		}
+	},
+	{
 		description: "Line ends with quoted field, first field of next line is empty using headers",
 		input: 'a,b,"c"\r\nd,e,"f"\r\n,"h","i"\r\n,"k","l"',
 		config: {

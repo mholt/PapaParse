@@ -1687,9 +1687,17 @@ License: MIT
 			/** Returns an object with the results, errors, and meta. */
 			function returnable(stopped)
 			{
-				if (config.header && !baseIndex && data.length && !headerParsed)
+				// Empty lines that will be skipped cannot be the header row
+				var headerRow = 0;
+				while (config.header && !headerParsed && config.skipEmptyLines && headerRow < data.length
+					&& (config.skipEmptyLines === 'greedy'
+						? data[headerRow].join('').trim() === ''
+						: data[headerRow].length === 1 && data[headerRow][0].length === 0))
+					headerRow++;
+
+				if (config.header && !baseIndex && headerRow < data.length && !headerParsed)
 				{
-					const result = data[0];
+					const result = data[headerRow];
 					const headerCount = Object.create(null);
 					const usedHeaders = new Set(result); // To track used headers and avoid duplicates
 					let duplicateHeaders = false;
