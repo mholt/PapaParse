@@ -211,6 +211,9 @@ License: MIT
 
 		var quoteCharRegex = new RegExp(escapeRegExp(_quoteChar), 'g');
 
+		// One scan for every character sequence that forces a field to be quoted.
+		var needsQuotesRegex = new RegExp(Papa.BAD_DELIMITERS.concat(_delimiter).map(escapeRegExp).join('|'));
+
 		if (typeof _input === 'string')
 			_input = JSON.parse(_input);
 
@@ -387,27 +390,20 @@ License: MIT
 				str = strValue;
 				needsQuotes = true;
 			}
-			var escapedQuoteStr = strValue.replace(quoteCharRegex, _escapedQuote);
+			// Most fields contain no quote, so skip the regex replace and its copy for them.
+			var hasQuote = strValue.indexOf(_quoteChar) > -1;
+			var escapedQuoteStr = hasQuote ? strValue.replace(quoteCharRegex, _escapedQuote) : strValue;
 
 			needsQuotes = needsQuotes
 							|| _quotes === true
 							|| (typeof _quotes === 'function' && _quotes(str, col))
 							|| (Array.isArray(_quotes) && _quotes[col])
-							|| hasAny(escapedQuoteStr, Papa.BAD_DELIMITERS)
-							|| escapedQuoteStr.indexOf(_delimiter) > -1
-							|| strValue.indexOf(_quoteChar) > -1
+							|| hasQuote
+							|| needsQuotesRegex.test(escapedQuoteStr)
 							|| escapedQuoteStr.charAt(0) === ' '
 							|| escapedQuoteStr.charAt(escapedQuoteStr.length - 1) === ' ';
 
 			return needsQuotes ? _quoteChar + escapedQuoteStr + _quoteChar : escapedQuoteStr;
-		}
-
-		function hasAny(str, substrings)
-		{
-			for (var i = 0; i < substrings.length; i++)
-				if (str.indexOf(substrings[i]) > -1)
-					return true;
-			return false;
 		}
 	}
 

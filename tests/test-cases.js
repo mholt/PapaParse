@@ -1954,6 +1954,13 @@ var UNPARSE_TESTS = [
 		expected: 'Ab\tcd\tef\r\ng\th\tij'
 	},
 	{
+		description: "Custom delimiter with a regex special character",
+		notes: "Only fields that contain the delimiter itself should be quoted",
+		input: [['a.b', 'cd', 'e'], ['f', 'g', 'h']],
+		config: { delimiter: '.' },
+		expected: '"a.b".cd.e\r\nf.g.h'
+	},
+	{
 		description: "Custom delimiter (ASCII 30)",
 		input: [['a', 'b', 'c'], ['d', 'e', 'f']],
 		config: { delimiter: RECORD_SEP },
