@@ -6,8 +6,9 @@ import type {
   PapaParseResult,
   Token,
 } from "../types/index.js";
-import { isFunction, stripBom } from "../utils/index.js";
+import { isFunction } from "../utils/index.js";
 import { DirectParser } from "./direct-parser.js";
+import { normalizeHeaders } from "./headers.js";
 import { createLexerConfig } from "./lexer-config.js";
 import { FastLexer } from "./lexer-fast.js";
 import { StandardLexer, TokenType } from "./lexer-standard.js";
@@ -144,7 +145,7 @@ export class Parser implements PapaParseParser {
     this.processTokens(tokens, ignoreLastRow, terminatedByComment);
 
     // Process headers if needed
-    if (this.config.header && !baseIndex && this.state.data.length && !this.state.headerParsed) {
+    if (this.config.header === true && !baseIndex && this.state.data.length && !this.state.headerParsed) {
       this.processHeaders();
     }
 
@@ -373,51 +374,7 @@ export class Parser implements PapaParseParser {
     if (this.state.data.length === 0) return;
 
     const result = this.state.data[0];
-    const headerCount = Object.create(null);
-    const usedHeaders = new Set(result);
-    let duplicateHeaders = false;
-
-    for (let i = 0; i < result.length; i++) {
-      let header = stripBom(result[i]);
-
-      // Apply header transformation if provided
-      if (isFunction(this.config.transformHeader)) {
-        header = this.config.transformHeader(header, i);
-      }
-
-      if (!headerCount[header]) {
-        headerCount[header] = 1;
-        result[i] = header;
-      } else {
-        // Handle duplicate header
-        let newHeader: string;
-        let suffixCount = headerCount[header];
-
-        // Find unique header name
-        do {
-          newHeader = `${header}_${suffixCount}`;
-          suffixCount++;
-        } while (usedHeaders.has(newHeader));
-
-        usedHeaders.add(newHeader);
-        result[i] = newHeader;
-        headerCount[header]++;
-        duplicateHeaders = true;
-
-        // Track renamed headers
-        if (this.state.renamedHeaders === null) {
-          this.state.renamedHeaders = {};
-        }
-        this.state.renamedHeaders[newHeader] = header;
-      }
-
-      usedHeaders.add(header);
-    }
-
-    if (duplicateHeaders) {
-      console.warn("Duplicate headers found and renamed.");
-    }
-
+    this.state.renamedHeaders = normalizeHeaders(result, this.config.transformHeader);
     this.state.headerParsed = true;
     this.state.expectedFieldCount = result.length;
   }

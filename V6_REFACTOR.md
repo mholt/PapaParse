@@ -5,6 +5,7 @@
 The modern TypeScript implementation is now complete and ready for production use:
 - ✅ 100% API compatibility with legacy implementation
 - ✅ All existing tests pass without modification
+- CSV parsing accepts an array of field names for headerless files.
 - ✅ Modular architecture for better maintainability
 - ✅ Complete TypeScript coverage with proper type definitions
 - ✅ Tree-shakable plugin system

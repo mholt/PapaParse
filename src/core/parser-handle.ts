@@ -2,6 +2,7 @@ import { CONSTANTS } from "../constants/index.js";
 import { guessDelimiter as actualGuessDelimiter } from "../heuristics/guess-delimiter.js";
 import type { PapaParseConfig, PapaParseParser, PapaParseResult } from "../types/index.js";
 import { copy, escapeRegExp, isFunction } from "../utils/index.js";
+import { normalizeHeaders } from "./headers.js";
 import { Parser } from "./parser.js";
 
 /**
@@ -14,6 +15,7 @@ interface ParserHandleState {
   aborted: boolean;
   delimiterError: boolean;
   fields: string[];
+  renamedHeaders: Record<string, string> | null;
   results: PapaParseResult;
   input: string;
   parser: Parser | null;
@@ -81,7 +83,7 @@ export class ParserHandle implements PapaParseParser {
 
     // Prepare parser configuration
     const parserConfig = copy(this.config);
-    if (this.config.preview && this.config.header) {
+    if (this.config.preview && this.config.header === true) {
       parserConfig.preview++; // Compensate for header row
     }
 
@@ -227,13 +229,15 @@ export class ParserHandle implements PapaParseParser {
    * Create initial parser handle state
    */
   private createInitialState(): ParserHandleState {
+    const fields = Array.isArray(this.config.header) ? [...this.config.header] : [];
     return {
       stepCounter: 0,
       rowCounter: 0,
       paused: false,
       aborted: false,
       delimiterError: false,
-      fields: [],
+      fields,
+      renamedHeaders: normalizeHeaders(fields, this.config.transformHeader),
       results: {
         data: [],
         errors: [],
@@ -313,7 +317,7 @@ export class ParserHandle implements PapaParseParser {
    * Check if we need to process header row
    */
   private needsHeaderRow(): boolean {
-    return !!this.config.header && this.state.fields.length === 0;
+    return this.config.header === true && this.state.fields.length === 0;
   }
 
   /**
@@ -336,16 +340,25 @@ export class ParserHandle implements PapaParseParser {
 
     // Apply transforms and dynamic typing
     // Skip general processing if we have headers and will do field-specific processing later
+    const suppliedHeaders = Array.isArray(this.config.header);
     const hasHeadersWithFieldSpecificTyping =
       this.config.header && this.state.fields.length > 0 && typeof this.config.dynamicTyping === "object";
 
-    if ((this.config.transform || this.config.dynamicTyping) && !hasHeadersWithFieldSpecificTyping) {
+    if (
+      (this.config.transform || this.config.dynamicTyping) &&
+      !hasHeadersWithFieldSpecificTyping &&
+      !suppliedHeaders
+    ) {
       this.applyDynamicTyping();
     }
 
     // Transform data to objects if headers present
-    if (this.config.header && this.state.fields.length > 0) {
+    if (suppliedHeaders || (this.config.header && this.state.fields.length > 0)) {
       this.transformToObjects();
+    }
+    if (suppliedHeaders) {
+      this.state.results.meta.fields = this.state.fields;
+      this.state.results.meta.renamedHeaders = this.state.renamedHeaders;
     }
 
     // Add delimiter error if occurred
