@@ -2148,6 +2148,18 @@ var UNPARSE_TESTS = [
 		expected: 'a,b\r\n1,2'
 	},
 	{
+		description: "Skips single-field rows with an empty value when skipEmptyLines is true with headers",
+		input: [{a: ''}, {a: 'x'}, {a: null}, {a: 'y'}],
+		config: {skipEmptyLines: true, header: true},
+		expected: 'a\r\nx\r\ny'
+	},
+	{
+		description: "Skips single-field array rows with an empty value when skipEmptyLines is true with fields",
+		input: {fields: ['a'], data: [[''], ['x'], [null], ['y']]},
+		config: {skipEmptyLines: true},
+		expected: 'a\r\nx\r\ny'
+	},
+	{
 		description: "Column option used to manually specify keys",
 		notes: "Should not throw any error when attempting to serialize key not present in object. Columns are different than keys of the first object. When an object is missing a key then the serialized value should be an empty string.",
 		input: [{a: 1, b: '2'}, {}, {a: 3, d: 'd', c: 4,}],

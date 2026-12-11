@@ -345,6 +345,11 @@ License: MIT
 					}
 					emptyLine = line.join('').trim() === '';
 				}
+				if (skipEmptyLines && skipEmptyLines !== 'greedy' && hasHeader && maxCol === 1)
+				{
+					var singleValue = data[row][dataKeyedByField ? fields[0] : 0];
+					emptyLine = singleValue === null || singleValue === undefined || singleValue.length === 0;
+				}
 				if (!emptyLine)
 				{
 					for (var col = 0; col < maxCol; col++)
