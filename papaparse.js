@@ -333,9 +333,14 @@ License: MIT
 
 				var emptyLine = false;
 				var nullLine = hasHeader ? Object.keys(data[row]).length === 0 : data[row].length === 0;
-				if (skipEmptyLines && !hasHeader)
+				if (skipEmptyLines && !hasHeader && skipEmptyLines === 'greedy')
 				{
-					emptyLine = skipEmptyLines === 'greedy' ? data[row].join('').trim() === '' : data[row].length === 1 && (data[row][0] === null || data[row][0] === undefined || data[row][0].length === 0);
+					emptyLine = data[row].join('').trim() === '';
+				}
+				if (skipEmptyLines && skipEmptyLines !== 'greedy' && (hasHeader ? maxCol === 1 : data[row].length === 1))
+				{
+					var singleValue = data[row][hasHeader && dataKeyedByField ? fields[0] : 0];
+					emptyLine = singleValue === null || singleValue === undefined || singleValue.length === 0;
 				}
 				if (skipEmptyLines === 'greedy' && hasHeader) {
 					var line = [];
