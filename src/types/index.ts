@@ -111,8 +111,8 @@ export interface PapaParseConfig<T = any> {
   comments?: false | string;
 
   // Boolean Properties
-  /** If true, the first row will be interpreted as field names. */
-  header?: boolean;
+  /** Read field names from the first row, or supply names for a CSV containing only data rows. */
+  header?: boolean | string[];
   /** If true, numeric and boolean data will be converted to their type. */
   dynamicTyping?: boolean | { [key: string]: boolean; [key: number]: boolean } | ((field: string | number) => boolean);
   /** Whether or not to use a worker thread. */
@@ -235,7 +235,7 @@ export interface StrictParseConfig<T extends string | number | symbol = string> 
   newline: string;
   quoteChar: string;
   escapeChar: string;
-  header: boolean;
+  header: boolean | string[];
   dynamicTyping: boolean;
   transform: false | ((value: string, field: T) => any);
   preview: number;

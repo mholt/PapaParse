@@ -503,7 +503,7 @@ var csv = Papa.unparse({
 									<code>header</code>
 								</td>
 								<td>
-									If true, the first row of parsed data will be interpreted as field names. An array of field names will be returned in <a href="#meta">meta</a>, and each row of data will be an object of values keyed by field name instead of a simple array. Rows with a different number of fields from the header row will produce an error. 
+									If true, the first row of parsed data will be interpreted as field names. For CSV files without a header row, supply an array such as <code>header: ["name", "count"]</code> to read every row as data. An array of field names will be returned in <a href="#meta">meta</a>, and each row of data will be an object of values keyed by field name instead of a simple array. Rows with a different number of fields from the configured names will produce an error.
 									Warning: Duplicated field names will be automatically renamed to avoid values in previous fields having the same name to be overwritten. Renamed fields with original (or transformed by <code>transformHeader</code>) are stored in <code>ParseResult.meta.renamedHeaders</code>
 								</td>
 							</tr>
@@ -512,7 +512,7 @@ var csv = Papa.unparse({
 									<code>transformHeader</code>
 								</td>
 								<td>
-									A function to apply on each header. Requires <code>header</code> to be <code>true</code>. The function receives the header as its first argument and the index as second.<br>
+									A function to apply on each header. Applies when <code>header</code> is <code>true</code> or an array of field names. The function receives the header as its first argument and the index as second.<br>
 									Only available starting with version 5.0.
 								</td>
 							</tr>
