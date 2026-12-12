@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { CsvToJson as parse } from "../index.js";
+import type { PapaParseResult } from "../types/index.js";
 
 describe("Explicit CSV headers", () => {
   it("keeps the first record and applies field transformations by name", () => {
@@ -26,7 +27,7 @@ describe("Explicit CSV headers", () => {
   });
 
   it("reports field count mismatches against supplied names", () => {
-    const result = parse("a\nb,c,d", { header: ["left", "right"], delimiter: "," });
+    const result: PapaParseResult = parse("a\nb,c,d", { header: ["left", "right"], delimiter: "," });
     expect(result.data).toEqual([{ left: "a" }, { left: "b", right: "c", __parsed_extra: ["d"] }]);
     expect(result.errors.map(({ code, row }) => [code, row])).toEqual([
       ["TooFewFields", 0],
@@ -45,7 +46,7 @@ describe("Explicit CSV headers", () => {
   });
 
   it("uses the same field names for every stepped record across chunks", () => {
-    const records = [];
+    const records: Record<string, string>[] = [];
     parse("a,b\nc,d\ne,f", {
       header: ["left", "right"],
       chunkSize: 3,
