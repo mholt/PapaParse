@@ -2105,6 +2105,34 @@ var UNPARSE_TESTS = [
 		expected: '1,2\r\n3,4'
 	},
 	{
+		description: "Infers fields after leading null rows and preserves missing rows",
+		input: [null, {a: 1, b: 2}, undefined, {a: 3, b: 4}],
+		expected: 'a,b\r\n\r\n1,2\r\n\r\n3,4'
+	},
+	{
+		description: "Keeps missing rows separate from null cells in arrays",
+		input: [[1, null], null, [3, 4], undefined],
+		expected: '1,\r\n\r\n3,4\r\n'
+	},
+	{
+		description: "Skips missing rows before and after arrays with explicit fields",
+		input: {fields: ['a', 'b'], data: [undefined, [1, 2], null]},
+		config: {skipEmptyLines: true},
+		expected: 'a,b\r\n1,2'
+	},
+	{
+		description: "Skips missing object rows with greedy empty line handling",
+		input: [{a: 1}, null, {a: 2}, undefined],
+		config: {skipEmptyLines: 'greedy'},
+		expected: 'a\r\n1\r\n2'
+	},
+	{
+		description: "Keeps explicit columns when every row is missing",
+		input: [null, undefined],
+		config: {columns: ['a', 'b'], skipEmptyLines: true},
+		expected: 'a,b'
+	},
+	{
 		description: "Skips single-cell rows containing null or undefined when skipEmptyLines is true",
 		notes: "Regression test for issue #1163: unparse threw a TypeError when a row contained a single null or undefined value",
 		input: [[null], ['hello'], [undefined], ['world']],

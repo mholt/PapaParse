@@ -216,12 +216,13 @@ License: MIT
 
 		if (Array.isArray(_input))
 		{
+			var first = firstRow(_input);
 			if (!_input.length)
 				return serialize(_columns, _input, _skipEmptyLines);
-			else if (Array.isArray(_input[0]))
+			else if (Array.isArray(first))
 				return serialize(null, _input, _skipEmptyLines);
-			else if (typeof _input[0] === 'object')
-				return serialize(_columns || Object.keys(_input[0]), _input, _skipEmptyLines);
+			else if (typeof first === 'object')
+				return serialize(_columns || Object.keys(first), _input, _skipEmptyLines);
 		}
 		else if (typeof _input === 'object')
 		{
@@ -230,17 +231,18 @@ License: MIT
 
 			if (Array.isArray(_input.data))
 			{
+				var firstDataRow = firstRow(_input.data);
 				if (!_input.fields)
 					_input.fields = _input.meta && _input.meta.fields || _columns;
 
 				if (!_input.fields)
-					_input.fields =  Array.isArray(_input.data[0])
+					_input.fields =  Array.isArray(firstDataRow)
 						? _input.fields
-						: typeof _input.data[0] === 'object'
-							? Object.keys(_input.data[0])
+						: typeof firstDataRow === 'object'
+							? Object.keys(firstDataRow)
 							: [];
 
-				if (!(Array.isArray(_input.data[0])) && typeof _input.data[0] !== 'object')
+				if (!(Array.isArray(firstDataRow)) && typeof firstDataRow !== 'object')
 					_input.data = [_input.data];	// handles input like [1,2,3] or ['asdf']
 			}
 
@@ -250,6 +252,17 @@ License: MIT
 		// Default (any valid paths should return before this)
 		throw new Error('Unable to serialize unrecognized input');
 
+
+		// Missing rows provide no information about the shape of the input.
+		function firstRow(data)
+		{
+			for (var i = 0; i < data.length; i++)
+			{
+				if (data[i] !== null && data[i] !== undefined)
+					return data[i];
+			}
+			return data.length ? {} : undefined;
+		}
 
 		function unpackConfig()
 		{
@@ -311,7 +324,10 @@ License: MIT
 				data = JSON.parse(data);
 
 			var hasHeader = Array.isArray(fields) && fields.length > 0;
-			var dataKeyedByField = !(Array.isArray(data[0]));
+			var dataKeyedByField = !Array.isArray(firstRow(data));
+			var rowCount = data.length;
+			while (skipEmptyLines && rowCount && (data[rowCount - 1] === null || data[rowCount - 1] === undefined))
+				rowCount--;
 
 			// If there a header row, write it first
 			if (hasHeader && _writeHeader)
@@ -322,13 +338,20 @@ License: MIT
 						csv += _delimiter;
 					csv += safe(fields[i], i);
 				}
-				if (data.length > 0)
+				if (rowCount > 0)
 					csv += _newline;
 			}
 
 			// Then write out the data
-			for (var row = 0; row < data.length; row++)
+			for (var row = 0; row < rowCount; row++)
 			{
+				if (data[row] === null || data[row] === undefined)
+				{
+					if (!skipEmptyLines && row < rowCount - 1)
+						csv += _newline;
+					continue;
+				}
+
 				var maxCol = hasHeader ? fields.length : data[row].length;
 
 				var emptyLine = false;
@@ -354,7 +377,7 @@ License: MIT
 						var colIdx = hasHeader && dataKeyedByField ? fields[col] : col;
 						csv += safe(data[row][colIdx], col);
 					}
-					if (row < data.length - 1 && (!skipEmptyLines || (maxCol > 0 && !nullLine)))
+					if (row < rowCount - 1 && (!skipEmptyLines || (maxCol > 0 && !nullLine)))
 					{
 						csv += _newline;
 					}
