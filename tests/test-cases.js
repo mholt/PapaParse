@@ -1730,6 +1730,23 @@ describe('Parse Tests', function() {
 		generateTest(PARSE_TESTS[i]);
 	}
 
+	['step', 'chunk'].forEach(function(callback) {
+		it('keeps renamedHeaders in ' + callback + ' results after the header chunk', function() {
+			var mappings = [];
+			var config = {header: true, delimiter: ',', chunkSize: 4};
+			config[callback] = function(result) {
+				mappings.push(result.meta.renamedHeaders);
+			};
+
+			Papa.parse('a,a\n1,2\n3,4', config);
+
+			assert.lengthOf(mappings, callback === 'step' ? 2 : 3);
+			mappings.forEach(function(mapping) {
+				assert.deepEqual(mapping, {a_1: 'a'});
+			});
+		});
+	});
+
 	// Custom test for Issue 1024 - renamedHeaders regression test
 	it('Issue 1024: renamedHeaders returned for simple duplicate headers (regression test)', function() {
 		var result = Papa.parse('Column,Column\n1-1,1-2\n2-1,2-2\n3-1,3-2', { header: true });
