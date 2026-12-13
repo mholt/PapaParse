@@ -313,6 +313,18 @@ License: MIT
 			var hasHeader = Array.isArray(fields) && fields.length > 0;
 			var dataKeyedByField = !(Array.isArray(data[0]));
 
+			function getCell(row, col)
+			{
+				if (!hasHeader || !dataKeyedByField)
+					return row[col];
+
+				var field = fields[col];
+				// A missing column such as "constructor" must not pick up a built-in method.
+				if (field in Object.prototype && !Object.prototype.hasOwnProperty.call(row, field))
+					return undefined;
+				return row[field];
+			}
+
 			// If there a header row, write it first
 			if (hasHeader && _writeHeader)
 			{
@@ -339,10 +351,8 @@ License: MIT
 				}
 				if (skipEmptyLines === 'greedy' && hasHeader) {
 					var line = [];
-					for (var c = 0; c < maxCol; c++) {
-						var cx = dataKeyedByField ? fields[c] : c;
-						line.push(data[row][cx]);
-					}
+					for (var c = 0; c < maxCol; c++)
+						line.push(getCell(data[row], c));
 					emptyLine = line.join('').trim() === '';
 				}
 				if (!emptyLine)
@@ -351,8 +361,7 @@ License: MIT
 					{
 						if (col > 0 && !nullLine)
 							csv += _delimiter;
-						var colIdx = hasHeader && dataKeyedByField ? fields[col] : col;
-						csv += safe(data[row][colIdx], col);
+						csv += safe(getCell(data[row], col), col);
 					}
 					if (row < data.length - 1 && (!skipEmptyLines || (maxCol > 0 && !nullLine)))
 					{
