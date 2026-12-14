@@ -100,7 +100,13 @@ License: MIT
 
 	function CsvToJson(_input, _config)
 	{
-		_config = _config || {};
+		var config = {};
+		if (_config && typeof _config === 'object')
+		{
+			for (var key in _config)
+				config[key] = _config[key];
+		}
+		_config = config;
 		var dynamicTyping = _config.dynamicTyping || false;
 		if (isFunction(dynamicTyping)) {
 			_config.dynamicTypingFunction = dynamicTyping;
