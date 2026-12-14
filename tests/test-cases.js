@@ -3087,6 +3087,71 @@ describe('Pause and resume cursors', function() {
 	});
 });
 
+describe('Parse config immutability', function() {
+	it('does not mutate a config object with dynamicTyping function or downloadTimeout', function() {
+		var dynamicTypingFn = function(field) {
+			return field === 'a';
+		};
+		var config = {
+			header: true,
+			dynamicTyping: dynamicTypingFn,
+			downloadTimeout: '5000'
+		};
+
+		var first = Papa.parse('a,b\n1,2', config);
+		assert.deepEqual(first.data, [{a: 1, b: '2'}]);
+		assert.strictEqual(config.dynamicTyping, dynamicTypingFn);
+		assert.strictEqual(config.downloadTimeout, '5000');
+		assert.deepEqual(Object.keys(config), ['header', 'dynamicTyping', 'downloadTimeout']);
+
+		var overridden = Object.assign({}, config, {dynamicTyping: false});
+		var second = Papa.parse('a,b\n1,2', overridden);
+		assert.deepEqual(second.data, [{a: '1', b: '2'}]);
+	});
+
+	it('accepts frozen config objects', function() {
+		var frozenBasic = Object.freeze({header: true});
+		assert.deepEqual(Papa.parse('a,b\n1,2', frozenBasic).data, [{a: '1', b: '2'}]);
+
+		var frozenFn = Object.freeze({
+			header: true,
+			dynamicTyping: function(field) {
+				return field === 'a';
+			}
+		});
+		assert.deepEqual(Papa.parse('a,b\n1,2', frozenFn).data, [{a: 1, b: '2'}]);
+	});
+
+	(Papa.WORKERS_SUPPORTED ? it : it.skip)('preserves config when reused with worker: true', function(done) {
+		var results = [];
+		var complete = function(res) {
+			results.push(res.data);
+			if (results.length === 1) {
+				Papa.parse('a,b\n3,4', config);
+			} else if (results.length === 2) {
+				assert.deepEqual(results, [
+					[{a: '1', b: '2'}],
+					[{a: '3', b: '4'}]
+				]);
+				assert.strictEqual(config.worker, true);
+				assert.strictEqual(config.complete, complete);
+				assert.deepEqual(Object.keys(config), ['worker', 'header', 'complete']);
+				done();
+			}
+		};
+		var config = {
+			worker: true,
+			header: true,
+			complete: complete
+		};
+
+		Papa.parse('a,b\n1,2', config);
+		assert.strictEqual(config.worker, true);
+		assert.strictEqual(config.complete, complete);
+		assert.deepEqual(Object.keys(config), ['worker', 'header', 'complete']);
+	});
+});
+
 describe('Custom Tests', function() {
 	function generateTest(test) {
 		(test.disabled ? it.skip : it)(test.description, function(done) {
