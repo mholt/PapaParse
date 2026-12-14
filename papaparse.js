@@ -1,6 +1,6 @@
 /* @license
 Papa Parse
-v5.7.1
+v5.7.2
 https://github.com/mholt/PapaParse
 License: MIT
 */
