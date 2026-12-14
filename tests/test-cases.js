@@ -3061,6 +3061,32 @@ var CUSTOM_TESTS = [
 	},
 ];
 
+describe('Pause and resume cursors', function() {
+	it('preserves absolute step cursors after resuming', function(done) {
+		var cursors = [];
+		var rows = [];
+		Papa.parse('a,b\n1,x\n22,yy\n333,zzz', {
+			header: true,
+			delimiter: ',',
+			newline: '\n',
+			chunkSize: 5,
+			step: function(results, parser) {
+				cursors.push(results.meta.cursor);
+				rows.push(results.data);
+				parser.pause();
+				setTimeout(function() {
+					parser.resume();
+				}, 0);
+			},
+			complete: function() {
+				assert.deepEqual(rows, [{a: '1', b: 'x'}, {a: '22', b: 'yy'}, {a: '333', b: 'zzz'}]);
+				assert.deepEqual(cursors, [8, 14, 21]);
+				done();
+			}
+		});
+	});
+});
+
 describe('Custom Tests', function() {
 	function generateTest(test) {
 		(test.disabled ? it.skip : it)(test.description, function(done) {
