@@ -38,6 +38,33 @@ function assertLongSampleParsedCorrectly(parsedCsv) {
 	assert.equal(parsedCsv.errors.length, 0);
 }
 
+describe('Streamed line endings', function() {
+	it('flushes a split CR at the end of a readable without adding an empty row', function(done) {
+		var stream = require('stream').Readable.from(['a,b', '\r']);
+		Papa.parse(stream, {
+			delimiter: ',',
+			error: done,
+			complete: function(results) {
+				assert.deepEqual(results.data, [['a', 'b']]);
+				assert.strictEqual(results.meta.cursor, 4);
+				done();
+			}
+		});
+	});
+
+	it('retains an unterminated quoted field ending in CR', function(done) {
+		Papa.parse(require('stream').Readable.from(['"a"x\r']), {
+			delimiter: ',',
+			error: done,
+			complete: function(results) {
+				assert.deepEqual(results.data, [['a"x\r']]);
+				assert.strictEqual(results.errors[results.errors.length - 1].code, 'MissingQuotes');
+				done();
+			}
+		});
+	});
+});
+
 describe('PapaParse', function() {
 	it('synchronously parsed CSV should be correctly parsed', function() {
 		assertLongSampleParsedCorrectly(Papa.parse(longSampleRawCsv));
