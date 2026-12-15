@@ -203,6 +203,8 @@ License: MIT
 
 		/** the columns (keys) we expect when we unparse objects */
 		var _columns = null;
+		var _columnScanRows = 1;
+		var _scannedObjectKeys = false;
 
 		/** whether to prevent outputting cells that can be parsed as formulae by spreadsheet software (Excel and LibreOffice) */
 		var _escapeFormulae = false;
@@ -221,7 +223,7 @@ License: MIT
 			else if (Array.isArray(_input[0]))
 				return serialize(null, _input, _skipEmptyLines);
 			else if (typeof _input[0] === 'object')
-				return serialize(_columns || Object.keys(_input[0]), _input, _skipEmptyLines);
+				return serialize(_columns || inferColumns(_input), _input, _skipEmptyLines);
 		}
 		else if (typeof _input === 'object')
 		{
@@ -237,7 +239,7 @@ License: MIT
 					_input.fields =  Array.isArray(_input.data[0])
 						? _input.fields
 						: typeof _input.data[0] === 'object'
-							? Object.keys(_input.data[0])
+							? inferColumns(_input.data)
 							: [];
 
 				if (!(Array.isArray(_input.data[0])) && typeof _input.data[0] !== 'object')
@@ -250,6 +252,20 @@ License: MIT
 		// Default (any valid paths should return before this)
 		throw new Error('Unable to serialize unrecognized input');
 
+		function inferColumns(rows)
+		{
+			if (_columnScanRows === 1)
+				return Object.keys(rows[0]);
+
+			var columns = new Set();
+			_scannedObjectKeys = true;
+			var limit = Math.min(_columnScanRows, rows.length);
+			for (var i = 0; i < limit; i++) {
+				for (var key of Object.keys(rows[i]))
+					columns.add(key);
+			}
+			return Array.from(columns);
+		}
 
 		function unpackConfig()
 		{
@@ -287,6 +303,13 @@ License: MIT
 				if (_config.columns.length === 0) throw new Error('Option columns is empty');
 
 				_columns = _config.columns;
+			}
+
+			if (_config.columnScanRows !== undefined) {
+				var count = _config.columnScanRows;
+				if (count !== Infinity && !(Number.isInteger(count) && count > 0))
+					throw new Error('Option columnScanRows must be a positive integer or Infinity');
+				_columnScanRows = count;
 			}
 
 			if (_config.escapeChar !== undefined) {
@@ -352,7 +375,9 @@ License: MIT
 						if (col > 0 && !nullLine)
 							csv += _delimiter;
 						var colIdx = hasHeader && dataKeyedByField ? fields[col] : col;
-						csv += safe(data[row][colIdx], col);
+						var value = _scannedObjectKeys && !Object.prototype.hasOwnProperty.call(data[row], colIdx)
+							? undefined : data[row][colIdx];
+						csv += safe(value, col);
 					}
 					if (row < data.length - 1 && (!skipEmptyLines || (maxCol > 0 && !nullLine)))
 					{
