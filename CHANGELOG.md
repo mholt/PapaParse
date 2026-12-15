@@ -1,5 +1,23 @@
 # Changelog
 
+## 5.7.2
+
+### Security Fixes
+
+- Avoid quadratic processing time for malformed quotes followed by whitespace (#1194, #1198).
+- Rename duplicate headers in linear time to prevent excessive CPU usage with specially crafted input (#1195).
+
+### Bug Fixes
+
+- Fall back to a comma when the delimiter is an empty string (#1193).
+
+## 5.7.1
+
+### Security Fixes
+
+- Apply `escapeFormulae` to the serialized text of arrays and objects to prevent formula escaping bypasses in CSV exports.
+- Avoid quadratic delimiter and newline searches when parsing quoted CSV, preventing excessive CPU usage with specially crafted input.
+
 ## 5.7.0
 
 ### Features

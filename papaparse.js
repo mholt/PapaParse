@@ -1,6 +1,6 @@
 /* @license
 Papa Parse
-v5.7.0
+v5.7.2
 https://github.com/mholt/PapaParse
 License: MIT
 */
@@ -378,13 +378,15 @@ License: MIT
 			}
 
 			var needsQuotes = false;
+			var strValue = str.toString();
 
-			if (_escapeFormulae && typeof str === "string" && _escapeFormulae.test(str)) {
-				str = "'" + str;
+			// Exclude numeric and boolean primitives, but check the serialized text of objects.
+			if (_escapeFormulae && typeof str !== 'number' && typeof str !== 'bigint' // eslint-disable-line valid-typeof
+				&& typeof str !== 'boolean' && _escapeFormulae.test(strValue)) {
+				strValue = "'" + strValue;
+				str = strValue;
 				needsQuotes = true;
 			}
-
-			var strValue = str.toString();
 			var escapedQuoteStr = strValue.replace(quoteCharRegex, _escapedQuote);
 
 			needsQuotes = needsQuotes
@@ -459,6 +461,9 @@ License: MIT
 			var results = this._handle.parse(aggregate, this._baseIndex, !this._finished);
 
 			if (this._handle.paused() || this._handle.aborted()) {
+				// Resume parses only the unconsumed input, so retain its absolute offset.
+				if (this._handle.paused())
+					this._baseIndex = results.meta.cursor;
 				this._halted = true;
 				return;
 			}
@@ -973,7 +978,6 @@ License: MIT
 		var self = this;
 		var _stepCounter = 0;	// Number of times step was called (number of rows parsed)
 		var _rowCounter = 0;	// Number of rows that have been parsed so far
-		var _previewCounter = 0;	// Number of rows returned so far, counted against preview
 		var _input;				// The input being parsed
 		var _parser;			// The core parser being used
 		var _paused = false;	// Whether we are paused or not
@@ -1047,23 +1051,23 @@ License: MIT
 			var parserConfig = copy(_config);
 			// Tell the parser the header instead of reguessing on each chunk
 			parserConfig.header = needsHeaderRow();
-			if (_config.preview && !isFunction(_config.step))
-			{
-				// Only the rows not yet returned by previous chunks
-				parserConfig.preview = _config.preview - _previewCounter;
-				if (parserConfig.header)
-					parserConfig.preview++;	// to compensate for header row
-			}
-			else if (_config.preview && _config.header)
+			if (_config.preview && _config.header)
 				parserConfig.preview++;	// to compensate for header row
+
+			var remaining;
+			if (_config.preview && self.streamer && !isFunction(_config.step) && !parserConfig.header)
+			{
+				remaining = _config.preview - self.streamer._rowCount;
+				// With filtering, physical lines may not contribute to the preview.
+				if (!_config.comments && !_config.skipEmptyLines)
+					parserConfig.preview = remaining;
+			}
 
 			_input = input;
 			_parser = new Parser(parserConfig);
 			_results = _parser.parse(_input, baseIndex, ignoreLastRow);
-			processResults();
-			if (_config.preview && !isFunction(_config.step) && _results && _results.data)
-				_previewCounter += _results.data.length;
-			return _paused ? { meta: { paused: true } } : (_results || { meta: { paused: false } });
+			processResults(remaining);
+			return _paused ? { meta: { paused: true, cursor: _results.meta.cursor } } : (_results || { meta: { paused: false } });
 		};
 
 		this.paused = function()
@@ -1148,7 +1152,7 @@ License: MIT
 			return false;
 		}
 
-		function processResults()
+		function processResults(remaining)
 		{
 			if (_results && _delimiterError)
 			{
@@ -1165,6 +1169,12 @@ License: MIT
 
 			if (needsHeaderRow())
 				fillHeaderFields();
+
+			if (remaining !== undefined && _results.data.length > remaining)
+			{
+				_results.data = _results.data.slice(0, remaining);
+				_results.meta.truncated = true;
+			}
 
 			return applyHeaderAndDynamicTypingAndTransformation();
 		}
@@ -1387,6 +1397,7 @@ License: MIT
 
 		// Delimiter must be valid
 		if (typeof delim !== 'string'
+			|| delim === ''
 			|| Papa.BAD_DELIMITERS.indexOf(delim) > -1)
 			delim = ',';
 
@@ -1541,8 +1552,10 @@ License: MIT
 							{
 								quoteSearch = input.indexOf(quoteChar, cursor);
 							}
-							nextDelim = input.indexOf(delim, cursor);
-							nextNewline = input.indexOf(newline, cursor);
+							if (nextDelim !== -1 && nextDelim < cursor)
+								nextDelim = input.indexOf(delim, cursor);
+							if (nextNewline !== -1 && nextNewline < cursor)
+								nextNewline = input.indexOf(newline, cursor);
 							break;
 						}
 
@@ -1553,7 +1566,9 @@ License: MIT
 						{
 							row.push(input.substring(cursor, quoteSearch).replace(quoteCharRegex, quoteChar));
 							saveRow(quoteSearch + 1 + spacesBetweenQuoteAndNewLine + newlineLen);
-							nextDelim = input.indexOf(delim, cursor);	// because we may have skipped the nextDelim in the quoted field
+							// Only search again if we skipped a delimiter in the quoted field.
+							if (nextDelim !== -1 && nextDelim < cursor)
+								nextDelim = input.indexOf(delim, cursor);
 							quoteSearch = input.indexOf(quoteChar, cursor);	// we search for first quote in next line
 
 							if (stepIsFunction)
@@ -1594,7 +1609,8 @@ License: MIT
 						return returnable();
 					cursor = nextNewline + newlineLen;
 					nextNewline = input.indexOf(newline, cursor);
-					nextDelim = input.indexOf(delim, cursor);
+					if (nextDelim !== -1 && nextDelim < cursor)
+						nextDelim = input.indexOf(delim, cursor);
 					continue;
 				}
 
@@ -1647,7 +1663,7 @@ License: MIT
 				var spaceLength = 0;
 				if (index !== -1) {
 					var textBetweenClosingQuoteAndIndex = input.substring(quoteSearch + 1, index);
-					if (textBetweenClosingQuoteAndIndex && textBetweenClosingQuoteAndIndex.trim() === '') {
+					if (textBetweenClosingQuoteAndIndex && textBetweenClosingQuoteAndIndex.trimStart() === '') {
 						spaceLength = textBetweenClosingQuoteAndIndex.length;
 					}
 				}
@@ -1692,7 +1708,7 @@ License: MIT
 				if (config.header && !baseIndex && data.length && !headerParsed)
 				{
 					const result = data[0];
-					const headerCount = Object.create(null); // To track the count of each base header
+					const headerCount = Object.create(null);
 					const usedHeaders = new Set(result); // To track used headers and avoid duplicates
 					let duplicateHeaders = false;
 
@@ -1716,7 +1732,7 @@ License: MIT
 
 							usedHeaders.add(newHeader); // Mark this new Header as used
 							result[i] = newHeader;
-							headerCount[header]++;
+							headerCount[header] = suffixCount;
 							duplicateHeaders = true;
 							if (renamedHeaders === null) {
 								renamedHeaders = {};
