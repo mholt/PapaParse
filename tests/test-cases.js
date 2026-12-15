@@ -2782,6 +2782,44 @@ var CUSTOM_TESTS = [
 		}
 	},
 	{
+		description: "Preview stops before an unfinished quoted row in the next chunk",
+		expected: { rows: [['A', 'b'], ['C', 'd']], errors: [] },
+		run: function(callback) {
+			var rows = [];
+			var errors = [];
+			Papa.parse('A,b\nC,d\n"oops', {
+				delimiter: ',',
+				preview: 2,
+				chunkSize: 7,
+				chunk: function(response) {
+					rows = rows.concat(response.data);
+					errors = errors.concat(response.errors);
+				},
+				complete: function() {
+					callback({ rows: rows, errors: errors });
+				}
+			});
+		}
+	},
+	{
+		description: "Preview with header limits the number of rows across chunks",
+		expected: [{ h: 'a' }, { h: 'b' }],
+		run: function(callback) {
+			var rows = [];
+			Papa.parse('h\na\nb\nc\nd\ne', {
+				header: true,
+				preview: 2,
+				chunkSize: 5,
+				chunk: function(response) {
+					rows = rows.concat(response.data);
+				},
+				complete: function() {
+					callback(rows);
+				}
+			});
+		}
+	},
+	{
 		description: "Step exposes indexes for files",
 		expected: [6, 12, 17],
 		disabled: !FILES_ENABLED,
