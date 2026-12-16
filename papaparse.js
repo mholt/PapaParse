@@ -210,6 +210,7 @@ License: MIT
 		unpackConfig();
 
 		var quoteCharRegex = new RegExp(escapeRegExp(_quoteChar), 'g');
+		var escapePattern = customEscapePattern(_config && _config.escapeChar, _quoteChar);
 
 		if (typeof _input === 'string')
 			_input = JSON.parse(_input);
@@ -387,19 +388,22 @@ License: MIT
 				str = strValue;
 				needsQuotes = true;
 			}
-			var escapedQuoteStr = strValue.replace(quoteCharRegex, _escapedQuote);
-
 			needsQuotes = needsQuotes
 							|| _quotes === true
 							|| (typeof _quotes === 'function' && _quotes(str, col))
 							|| (Array.isArray(_quotes) && _quotes[col])
-							|| hasAny(escapedQuoteStr, Papa.BAD_DELIMITERS)
-							|| escapedQuoteStr.indexOf(_delimiter) > -1
+							|| hasAny(strValue, Papa.BAD_DELIMITERS)
+							|| strValue.indexOf(_delimiter) > -1
 							|| strValue.indexOf(_quoteChar) > -1
-							|| escapedQuoteStr.charAt(0) === ' '
-							|| escapedQuoteStr.charAt(escapedQuoteStr.length - 1) === ' ';
+							|| strValue.charAt(0) === ' '
+							|| strValue.charAt(strValue.length - 1) === ' ';
 
-			return needsQuotes ? _quoteChar + escapedQuoteStr + _quoteChar : escapedQuoteStr;
+			if (!needsQuotes)
+				return strValue;
+			var escaped = escapePattern
+				? replaceCustomEscapes(strValue, escapePattern, _quoteChar, _escapedQuote)
+				: strValue.replace(quoteCharRegex, _escapedQuote);
+			return _quoteChar + escaped + _quoteChar;
 		}
 
 		function hasAny(str, substrings)
@@ -1355,6 +1359,30 @@ License: MIT
 		return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // $& means the whole matched string
 	}
 
+	function customEscapePattern(escapeChar, quoteChar)
+	{
+		if (escapeChar && escapeChar !== quoteChar)
+			return new RegExp(escapeRegExp(escapeChar) + '+|' + escapeRegExp(quoteChar), 'g');
+	}
+
+	// Double literal escapes only before a quote, including the closing quote outside value.
+	function replaceCustomEscapes(value, pattern, quoteChar, escapedQuote)
+	{
+		return value.replace(pattern, function(run, offset) {
+			if (run === quoteChar)
+				return escapedQuote || quoteChar;
+			var end = offset + run.length;
+			if (end < value.length && value[end] !== quoteChar)
+				return run;
+			if (escapedQuote)
+				return run + run;
+			// Preserve the parser's existing treatment of a lone escape at EOF.
+			if (end === value.length && run.length % 2)
+				return run;
+			return run.slice(0, Math.floor(run.length / 2));
+		});
+	}
+
 	/** The core parser implements speedy and correct CSV parsing */
 	function Parser(config)
 	{
@@ -1459,8 +1487,17 @@ License: MIT
 
 			var nextDelim = input.indexOf(delim, cursor);
 			var nextNewline = input.indexOf(newline, cursor);
+			var escapePattern = customEscapePattern(escapeChar, quoteChar);
 			var quoteCharRegex = new RegExp(escapeRegExp(escapeChar) + escapeRegExp(quoteChar), 'g');
 			var quoteSearch = input.indexOf(quoteChar, cursor);
+
+			function quotedValue()
+			{
+				var value = input.substring(cursor, quoteSearch);
+				return escapePattern
+					? replaceCustomEscapes(value, escapePattern, quoteChar)
+					: value.replace(quoteCharRegex, quoteChar);
+			}
 
 			// Parser loop
 			for (;;)
@@ -1498,8 +1535,7 @@ License: MIT
 						// Closing quote at EOF
 						if (quoteSearch === inputLen - 1)
 						{
-							var value = input.substring(cursor, quoteSearch).replace(quoteCharRegex, quoteChar);
-							return finish(value);
+							return finish(quotedValue());
 						}
 
 						// If this quote is escaped, it's part of the data; skip it
@@ -1510,10 +1546,14 @@ License: MIT
 							continue;
 						}
 
-						// If the quote character is not the escape character, then check if the previous character was the escape character
-						if (quoteChar !== escapeChar && quoteSearch !== 0 && input[quoteSearch - 1] === escapeChar)
+						// Pairs of custom escapes are literal. Only an odd run escapes the quote.
+						if (escapePattern && input[quoteSearch - 1] === escapeChar)
 						{
-							continue;
+							var start = quoteSearch - 1;
+							while (start > cursor && input[start - 1] === escapeChar)
+								start--;
+							if ((quoteSearch - start) % 2)
+								continue;
 						}
 
 						if(nextDelim !== -1 && nextDelim < (quoteSearch + 1)) {
@@ -1529,7 +1569,7 @@ License: MIT
 						// Closing quote followed by delimiter or 'unnecessary spaces + delimiter'
 						if (input.substr(quoteSearch + 1 + spacesBetweenQuoteAndDelimiter, delimLen) === delim)
 						{
-							row.push(input.substring(cursor, quoteSearch).replace(quoteCharRegex, quoteChar));
+							row.push(quotedValue());
 							cursor = quoteSearch + 1 + spacesBetweenQuoteAndDelimiter + delimLen;
 
 							// If char after following delimiter is not quoteChar, we find next quote char position
@@ -1549,7 +1589,7 @@ License: MIT
 						// Closing quote followed by newline or 'unnecessary spaces + newLine'
 						if (input.substring(quoteSearch + 1 + spacesBetweenQuoteAndNewLine, quoteSearch + 1 + spacesBetweenQuoteAndNewLine + newlineLen) === newline)
 						{
-							row.push(input.substring(cursor, quoteSearch).replace(quoteCharRegex, quoteChar));
+							row.push(quotedValue());
 							saveRow(quoteSearch + 1 + spacesBetweenQuoteAndNewLine + newlineLen);
 							// Only search again if we skipped a delimiter in the quoted field.
 							if (nextDelim !== -1 && nextDelim < cursor)
