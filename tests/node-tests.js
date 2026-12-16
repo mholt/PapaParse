@@ -179,6 +179,30 @@ describe('PapaParse', function() {
 		});
 	});
 
+	it('keeps renamed headers and absolute cursors after resuming a readable stream', function(done) {
+		var input = require('stream').Readable.from(['a,a\n', '1,2\n', '3,4\n', '5,6']);
+		var cursors = [];
+		Papa.parse(input, {
+			header: true,
+			delimiter: ',',
+			newline: '\n',
+			step: function(result, parser) {
+				assert.deepEqual(result.meta.renamedHeaders, {a_1: 'a'});
+				cursors.push(result.meta.cursor);
+				if (cursors.length === 1) {
+					parser.pause();
+					setImmediate(function() {
+						parser.resume();
+					});
+				}
+			},
+			complete: function() {
+				assert.deepEqual(cursors, [8, 12, 15]);
+				done();
+			}
+		});
+	});
+
 	it('should support pausing and resuming on same tick when streaming', function(done) {
 		var rows = [];
 		Papa.parse(fs.createReadStream(__dirname + '/long-sample.csv', 'utf8'), {
