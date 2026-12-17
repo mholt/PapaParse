@@ -2257,6 +2257,36 @@ var UNPARSE_TESTS = [
 		config: { escapeFormulae: true, quotes: true, quoteChar: "'", escapeChar: "'" },
 		expected: '\'Col1\',\'Col2\',\'Col3\'\r\n\'\'\'\tdanger\',\'\'\'\rdanger,\',\'safe, \t\r\''
 	},
+	{
+		description: "Escape formulae with leading whitespace or control characters",
+		input: [
+			[" =2+5", " \t=2+5", "\n=2+5", "\v=2+5", "\f=2+5"],
+			["\u0000=2+5", "\u0001=2+5", "\u001F=2+5", "\u007F=2+5", "\uFEFF=2+5"],
+			[" +danger", " -danger", " @danger", " \r\n=2+5", " =2+\n5"],
+			[" safe", "\nsafe", "   ", "safe\n=2+5", "safe\t\r"],
+			["\n\tsafe", " \r\nsafe", " \tsafe", "\u0000safe", "\u007Fsafe", "\uFEFFsafe", ""]
+		],
+		config: { escapeFormulae: true },
+		expected: '"\' =2+5","\' \t=2+5","\'\n=2+5","\'\v=2+5","\'\f=2+5"\r\n"\'\u0000=2+5","\'\u0001=2+5","\'\u001F=2+5","\'\u007F=2+5","\'\uFEFF=2+5"\r\n"\' +danger","\' -danger","\' @danger","\' \r\n=2+5","\' =2+\n5"\r\n" safe","\nsafe","   ","safe\n=2+5","safe\t\r"\r\n"\n\tsafe"," \r\nsafe"," \tsafe",\u0000safe,\u007Fsafe,"\uFEFFsafe",'
+	},
+	{
+		description: "Escape formulae containing embedded line terminators",
+		input: [["=2+\n5", "=2+\r5", "=2+\u20285", "=2+\u20295", "\tdanger\nmore", "\rdanger\nmore", "\r\n=2+5"]],
+		config: { escapeFormulae: true },
+		expected: '"\'=2+\n5","\'=2+\r5","\'=2+\u20285","\'=2+\u20295","\'\tdanger\nmore","\'\rdanger\nmore","\'\r\n=2+5"'
+	},
+	{
+		description: "Escape formulae for serialized objects and arrays with leading whitespace, control characters, or newlines",
+		input: [[{ toString: function() { return " =2+\n5"; } }, ["\u0000=2+5"]]],
+		config: { escapeFormulae: true },
+		expected: '"\' =2+\n5","\'\u0000=2+5"'
+	},
+	{
+		description: "Custom escapeFormulae RegExp is not altered by default whitespace handling",
+		input: [["=2+5", " =2+5"]],
+		config: { escapeFormulae: /^=/ },
+		expected: '"\'=2+5"," =2+5"'
+	},
 ];
 
 describe('Unparse Tests', function() {
