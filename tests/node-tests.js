@@ -4,6 +4,7 @@ var Papa = require("../papaparse.js");
 
 var fs = require('fs');
 var assert = require('assert');
+var vm = require('vm');
 var longSampleRawCsv = fs.readFileSync(__dirname + '/long-sample.csv', 'utf8');
 var utf8BomSampleRawCsv = fs.readFileSync(__dirname + '/utf-8-bom-sample.csv', 'utf8');
 
@@ -298,5 +299,32 @@ describe('PapaParse', function() {
 				done();
 			}
 		});
+	});
+
+	it('unparses cross-realm and subclass Dates as ISO strings', function() {
+		class SubDate extends Date {}
+		var crossRealmDate = vm.runInNewContext('new Date(0)');
+		var crossRealmInvalidDate = vm.runInNewContext('new Date("not a date")');
+		var spoofedDate = {};
+		spoofedDate[Symbol.toStringTag] = 'Date';
+		spoofedDate.toString = function() { return 'spoofed'; };
+
+		var actual = Papa.unparse([
+			[new Date(0)],
+			[crossRealmDate],
+			[new SubDate(0)],
+			[new SubDate('not a date')],
+			[crossRealmInvalidDate],
+			[spoofedDate]
+		]);
+
+		assert.strictEqual(actual, [
+			'1970-01-01T00:00:00.000Z',
+			'1970-01-01T00:00:00.000Z',
+			'1970-01-01T00:00:00.000Z',
+			'',
+			'',
+			'spoofed'
+		].join('\r\n'));
 	});
 });
