@@ -1695,7 +1695,7 @@ License: MIT
 						: data[headerRow].length === 1 && data[headerRow][0].length === 0))
 					headerRow++;
 
-				if (config.header && !baseIndex && headerRow < data.length && !headerParsed)
+				if (config.header && headerRow < data.length && !headerParsed)
 				{
 					const result = data[headerRow];
 					const headerCount = Object.create(null);

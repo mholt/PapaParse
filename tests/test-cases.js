@@ -3054,6 +3054,23 @@ var CUSTOM_TESTS = [
 		}
 	},
 	{
+		description: "Transforms and renames duplicate headers after a chunk containing only a skipped line",
+		expected: [{ a: '1', a_1: '2' }],
+		run: function(callback) {
+			var rows = [];
+			Papa.parse('\nA,A\n1,2', {
+				header: true,
+				skipEmptyLines: true,
+				delimiter: ',',
+				newline: '\n',
+				chunkSize: 1,
+				transformHeader: function(header) { return header.toLowerCase(); },
+				step: function(results) { rows.push(results.data); },
+				complete: function() { callback(rows); }
+			});
+		}
+	},
+	{
 		description: "transformHeader is called exactly once per header when streaming in chunks",
 		// Each header must be passed to transformHeader exactly once, with its
 		// original (untransformed) value. Regression test for #1083.
