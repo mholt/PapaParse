@@ -854,6 +854,24 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Header after skipped empty lines is transformed",
+		input: '\r\nA,B\r\na,b',
+		config: { header: true, skipEmptyLines: true, transformHeader: function(header) { return header.toLowerCase(); } },
+		expected: {
+			data: [{"a": "a", "b": "b"}],
+			errors: []
+		}
+	},
+	{
+		description: "Duplicate header names after skipped empty lines are renamed",
+		input: ' \r\nA,A\r\n1,2',
+		config: { header: true, skipEmptyLines: 'greedy' },
+		expected: {
+			data: [{"A": "1", "A_1": "2"}],
+			errors: []
+		}
+	},
+	{
 		description: "Line ends with quoted field, first field of next line is empty using headers",
 		input: 'a,b,"c"\r\nd,e,"f"\r\n,"h","i"\r\n,"k","l"',
 		config: {
@@ -3032,6 +3050,23 @@ var CUSTOM_TESTS = [
 				error: function(err) {
 					callback(err);
 				}
+			});
+		}
+	},
+	{
+		description: "Transforms and renames duplicate headers after a chunk containing only a skipped line",
+		expected: [{ a: '1', a_1: '2' }],
+		run: function(callback) {
+			var rows = [];
+			Papa.parse('\nA,A\n1,2', {
+				header: true,
+				skipEmptyLines: true,
+				delimiter: ',',
+				newline: '\n',
+				chunkSize: 1,
+				transformHeader: function(header) { return header.toLowerCase(); },
+				step: function(results) { rows.push(results.data); },
+				complete: function() { callback(rows); }
 			});
 		}
 	},
