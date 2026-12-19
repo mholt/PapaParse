@@ -369,7 +369,7 @@ License: MIT
 			if (typeof str === 'undefined' || str === null)
 				return '';
 
-			if (typeof str === 'object' && Object.prototype.toString.call(str) === '[object Date]')
+			if (typeof str === 'object' && (Object.prototype.toString.call(str) === '[object Date]' || Symbol.toStringTag in str))
 			{
 				try
 				{

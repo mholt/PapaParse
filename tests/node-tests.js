@@ -308,6 +308,10 @@ describe('PapaParse', function() {
 		var spoofedDate = {};
 		spoofedDate[Symbol.toStringTag] = 'Date';
 		spoofedDate.toString = function() { return 'spoofed'; };
+		var taggedDate = new Date(0);
+		Object.defineProperty(taggedDate, Symbol.toStringTag, { value: 'Timestamp' });
+		var taggedInvalidDate = new Date(NaN);
+		Object.defineProperty(taggedInvalidDate, Symbol.toStringTag, { value: 'Timestamp' });
 
 		var actual = Papa.unparse([
 			[new Date(0)],
@@ -315,7 +319,9 @@ describe('PapaParse', function() {
 			[new SubDate(0)],
 			[new SubDate('not a date')],
 			[crossRealmInvalidDate],
-			[spoofedDate]
+			[spoofedDate],
+			[taggedDate],
+			[taggedInvalidDate]
 		]);
 
 		assert.strictEqual(actual, [
@@ -324,7 +330,9 @@ describe('PapaParse', function() {
 			'1970-01-01T00:00:00.000Z',
 			'',
 			'',
-			'spoofed'
+			'spoofed',
+			'1970-01-01T00:00:00.000Z',
+			''
 		].join('\r\n'));
 	});
 });
