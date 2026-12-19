@@ -768,7 +768,7 @@ License: MIT
 			return this.parseChunk(chunk);
 		};
 	}
-	StringStreamer.prototype = Object.create(StringStreamer.prototype);
+	StringStreamer.prototype = Object.create(ChunkStreamer.prototype);
 	StringStreamer.prototype.constructor = StringStreamer;
 
 
