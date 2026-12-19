@@ -4,6 +4,7 @@ var Papa = require("../papaparse.js");
 
 var fs = require('fs');
 var assert = require('assert');
+var Readable = require('stream').Readable;
 var longSampleRawCsv = fs.readFileSync(__dirname + '/long-sample.csv', 'utf8');
 var utf8BomSampleRawCsv = fs.readFileSync(__dirname + '/utf-8-bom-sample.csv', 'utf8');
 
@@ -94,6 +95,51 @@ describe('PapaParse', function() {
 				assertLongSampleParsedCorrectly(parsedCsv);
 				done();
 			},
+		});
+	});
+
+	it('waits for a complete character before parsing the first stream chunk', function(done) {
+		var bytes = Buffer.from('编号;商品\n1;茶🍵');
+		var input = Readable.from([bytes.slice(0, 1), bytes.slice(1, -2), bytes.slice(-2)]);
+		var firstChunk;
+		Papa.parse(input, {
+			header: true,
+			beforeFirstChunk: function(chunk) { firstChunk = chunk; },
+			error: done,
+			complete: function(results) {
+				assert.strictEqual(firstChunk, '编号;商品\n1;茶');
+				assert.deepStrictEqual(results.errors, []);
+				assert.deepStrictEqual(results.data, [{ '编号': '1', '商品': '茶🍵' }]);
+				done();
+			}
+		});
+	});
+
+	it('decodes split UTF-16 characters in a piped stream', function(done) {
+		var bytes = Buffer.from('item,🍵\n1,茶', 'utf16le');
+		var csv = Papa.parse(Papa.NODE_STREAM_INPUT, { encoding: 'utf16le', delimiter: ',', newline: '\n' });
+		var rows = [];
+		csv.on('data', function(row) { rows.push(row); });
+		csv.on('error', done);
+		csv.on('end', function() {
+			assert.deepStrictEqual(rows, [['item', '🍵'], ['1', '茶']]);
+			done();
+		});
+		csv.write(bytes.slice(0, 11));
+		csv.write(bytes.slice(11, 12));
+		csv.end(bytes.slice(12));
+	});
+
+	it('flushes incomplete bytes before string chunks and at the end of a stream', function(done) {
+		var partial = Buffer.from([0xe8, 0x8c]);
+		Papa.parse(Readable.from([partial, ',tea\ncoffee,', partial]), {
+			delimiter: ',',
+			newline: '\n',
+			error: done,
+			complete: function(results) {
+				assert.deepStrictEqual(results.data, [['\ufffd', 'tea'], ['coffee', '\ufffd']]);
+				done();
+			}
 		});
 	});
 
