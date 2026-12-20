@@ -985,6 +985,7 @@ License: MIT
 		var ISO_DATE = /^((\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d\.\d+([+-][0-2]\d:[0-5]\d|Z))|(\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d([+-][0-2]\d:[0-5]\d|Z))|(\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d([+-][0-2]\d:[0-5]\d|Z)))$/;
 		var self = this;
 		var _stepCounter = 0;	// Number of times step was called (number of rows parsed)
+		var _previewAborted = false;	// The parser was stopped because preview was reached, not by the user
 		var _rowCounter = 0;	// Number of rows that have been parsed so far
 		var _input;				// The input being parsed
 		var _parser;			// The core parser being used
@@ -1017,8 +1018,14 @@ License: MIT
 
 					_stepCounter += results.data.length;
 					if (_config.preview && _stepCounter > _config.preview)
+					{
+						_previewAborted = true;
 						_parser.abort();
+					}
 					else {
+						// Rows handed to step are not in the results, so tell the streamer how many there were
+						if (self.streamer)
+							self.streamer._rowCount = _stepCounter;
 						_results.data = _results.data[0];
 						userStep(_results, self);
 					}
@@ -1064,7 +1071,14 @@ License: MIT
 
 			_input = input;
 			_parser = new Parser(parserConfig);
+			_previewAborted = false;
 			_results = _parser.parse(_input, baseIndex, ignoreLastRow);
+			if (_previewAborted && !_aborted && !_paused)
+			{
+				// Stopping at the preview limit is a normal end of parsing, not an abort
+				_results.meta.aborted = false;
+				_results.meta.truncated = true;
+			}
 			processResults();
 			return _paused ? { meta: { paused: true, cursor: _results.meta.cursor } } : (_results || { meta: { paused: false } });
 		};

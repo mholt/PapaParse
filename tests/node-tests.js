@@ -335,4 +335,67 @@ describe('PapaParse', function() {
 			''
 		].join('\r\n'));
 	});
+
+	it('calls complete when preview stops a parse that uses step', function(done) {
+		var rows = [];
+		Papa.parse('a,b\n1,2\n3,4\n5,6\n7,8', {
+			preview: 2,
+			step: function(results) {
+				rows.push(results.data);
+			},
+			complete: function() {
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2']]);
+				done();
+			}
+		});
+	});
+
+	it('calls complete once when preview stops a chunked parse that uses step and header', function(done) {
+		var rows = [];
+		var completeCalls = 0;
+		Papa.parse('a,b\n"1",2\n"3",4\n"5",6', {
+			header: true,
+			preview: 2,
+			chunkSize: 6,
+			step: function(results) {
+				rows.push(results.data);
+			},
+			complete: function() {
+				completeCalls++;
+				assert.deepEqual(rows, [{ a: '1', b: '2' }, { a: '3', b: '4' }]);
+				setTimeout(function() {
+					assert.equal(completeCalls, 1);
+					done();
+				}, 10);
+			}
+		});
+	});
+
+	it('still reports aborted when step aborts before preview is reached', function(done) {
+		Papa.parse('a,b\n1,2\n3,4\n5,6', {
+			preview: 3,
+			step: function(results, parser) {
+				if (results.data[0] === '1')
+					parser.abort();
+			},
+			complete: function(results) {
+				assert.equal(results.meta.aborted, true);
+				done();
+			}
+		});
+	});
+
+	it('ends a piped stream when preview is reached', function(done) {
+		var rows = [];
+		var parseStream = Papa.parse(Papa.NODE_STREAM_INPUT, { preview: 2 });
+		parseStream.on('data', function(row) {
+			rows.push(row);
+		});
+		parseStream.on('end', function() {
+			assert.deepEqual(rows, [['a', 'b'], ['1', '2']]);
+			done();
+		});
+		parseStream.write('a,b\n1,2\n3,4\n5,6\n');
+		parseStream.end();
+	});
 });
