@@ -58,6 +58,21 @@ Papa Parse can parse a [Readable Stream](https://nodejs.org/api/stream.html#stre
 
 Papa Parse can also parse in a node streaming style which makes `.pipe` available.  Simply pipe the [Readable Stream](https://nodejs.org/api/stream.html#stream_readable_streams) to the stream returned from `Papa.parse(Papa.NODE_STREAM_INPUT, options)`.  The `Papa.LocalChunkSize`, `Papa.RemoteChunkSize` , `download`, `withCredentials`, `worker`, `step`, and `complete` config options are unavailable.  To register a callback with the stream to process data, use the `data` event like so: `stream.on('data', callback)` and to signal the end of stream, use the 'end' event like so: `stream.on('end', callback)`.
 
+In a Node.js ES module (`.mjs`), you can parse a stream without reading a file:
+
+```js
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import Papa from 'papaparse';
+
+const input = Readable.from(['name,color\nAda,red\n', 'Grace,blue']);
+const parser = Papa.parse(Papa.NODE_STREAM_INPUT, { header: true });
+
+parser.on('data', (row) => console.log(row));
+
+await pipeline(input, parser);
+```
+
 Get Started
 -----------
 
