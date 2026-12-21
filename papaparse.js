@@ -1694,6 +1694,8 @@ License: MIT
 				{
 					const result = data[0];
 					const headerCount = Object.create(null);
+					// Reserve the key used for values beyond the header row.
+					headerCount.__parsed_extra = 1;
 					const usedHeaders = new Set(result); // To track used headers and avoid duplicates
 					let duplicateHeaders = false;
 

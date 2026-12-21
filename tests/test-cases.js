@@ -590,6 +590,16 @@ var CORE_PARSER_TESTS = [
 		}
 	},
 	{
+		description: "Report the original header when it conflicts with the overflow key",
+		input: 'id,__parsed_extra\n1,x',
+		config: { header: true },
+		expected: {
+			data: [['id', '__parsed_extra_1'], ['1', 'x']],
+			errors: [],
+			meta: {renamedHeaders: {__parsed_extra_1: '__parsed_extra'}}
+		}
+	},
+	{
 		description: "Simple duplicated header names",
 		input: 'A,A,A,A\n1,2,3,4',
 		config: { header: true },
@@ -792,6 +802,23 @@ var PARSE_TESTS = [
 				"code": "TooFewFields",
 				"message": "Too few fields: expected 3 fields but parsed 2",
 				"row": 0
+			}]
+		}
+	},
+	{
+		description: "Keep a column named __parsed_extra separate from overflow values",
+		input: 'id,__parsed_extra,__parsed_extra_1\n1,first,second\n2,third,fourth,fifth',
+		config: { header: true },
+		expected: {
+			data: [
+				{id: "1", __parsed_extra_2: "first", __parsed_extra_1: "second"},
+				{id: "2", __parsed_extra_2: "third", __parsed_extra_1: "fourth", __parsed_extra: ["fifth"]}
+			],
+			errors: [{
+				type: "FieldMismatch",
+				code: "TooManyFields",
+				message: "Too many fields: expected 3 fields but parsed 4",
+				row: 1
 			}]
 		}
 	},
