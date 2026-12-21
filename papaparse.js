@@ -1238,7 +1238,8 @@ License: MIT
 					if (_config.transform)
 						value = _config.transform(value,field);
 
-					value = parseDynamic(field, value);
+					if (_config.dynamicTyping)
+						value = parseDynamic(field, value);
 
 					if (field === '__parsed_extra')
 					{
