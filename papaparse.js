@@ -1461,6 +1461,7 @@ License: MIT
 			var nextNewline = input.indexOf(newline, cursor);
 			var quoteCharRegex = new RegExp(escapeRegExp(escapeChar) + escapeRegExp(quoteChar), 'g');
 			var quoteSearch = input.indexOf(quoteChar, cursor);
+			var needsUnescape;
 
 			// Parser loop
 			for (;;)
@@ -1476,6 +1477,8 @@ License: MIT
 
 					for (;;)
 					{
+						// A second search means the field contains an embedded quote.
+						needsUnescape = quoteSearch !== cursor - 1;
 						// Find closing quote
 						quoteSearch = input.indexOf(quoteChar, quoteSearch + 1);
 
@@ -1498,7 +1501,7 @@ License: MIT
 						// Closing quote at EOF
 						if (quoteSearch === inputLen - 1)
 						{
-							var value = input.substring(cursor, quoteSearch).replace(quoteCharRegex, quoteChar);
+							var value = quotedValue();
 							return finish(value);
 						}
 
@@ -1529,7 +1532,7 @@ License: MIT
 						// Closing quote followed by delimiter or 'unnecessary spaces + delimiter'
 						if (input.substr(quoteSearch + 1 + spacesBetweenQuoteAndDelimiter, delimLen) === delim)
 						{
-							row.push(input.substring(cursor, quoteSearch).replace(quoteCharRegex, quoteChar));
+							row.push(quotedValue());
 							cursor = quoteSearch + 1 + spacesBetweenQuoteAndDelimiter + delimLen;
 
 							// If char after following delimiter is not quoteChar, we find next quote char position
@@ -1549,7 +1552,7 @@ License: MIT
 						// Closing quote followed by newline or 'unnecessary spaces + newLine'
 						if (input.substring(quoteSearch + 1 + spacesBetweenQuoteAndNewLine, quoteSearch + 1 + spacesBetweenQuoteAndNewLine + newlineLen) === newline)
 						{
-							row.push(input.substring(cursor, quoteSearch).replace(quoteCharRegex, quoteChar));
+							row.push(quotedValue());
 							saveRow(quoteSearch + 1 + spacesBetweenQuoteAndNewLine + newlineLen);
 							// Only search again if we skipped a delimiter in the quoted field.
 							if (nextDelim !== -1 && nextDelim < cursor)
@@ -1633,6 +1636,12 @@ License: MIT
 
 			return finish();
 
+
+			function quotedValue()
+			{
+				var value = input.substring(cursor, quoteSearch);
+				return needsUnescape ? value.replace(quoteCharRegex, quoteChar) : value;
+			}
 
 			function pushRow(row)
 			{

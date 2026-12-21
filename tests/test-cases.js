@@ -109,6 +109,14 @@ var CORE_PARSER_TESTS = [
 		}
 	},
 	{
+		description: "Unescaping is local to each quoted field across rows",
+		input: '"a""b","c"\n"d","e""f"',
+		expected: {
+			data: [['a"b', 'c'], ['d', 'e"f']],
+			errors: []
+		}
+	},
+	{
 		description: "Quoted field with escaped quotes",
 		input: 'A,"B""B""B",C',
 		expected: {
