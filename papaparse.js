@@ -924,7 +924,12 @@ License: MIT
 			// when too many items have been added without their
 			// callback being invoked
 			parseCallbackQueue.push(bindFunction(function() {
-				this.parseChunk(typeof chunk === 'string' ? chunk : chunk.toString(config.encoding));
+				// Once the parse is complete (e.g. preview reached), acknowledge
+				// remaining writes without parsing them so the queue still drains
+				if (!this._completed)
+					this.parseChunk(typeof chunk === 'string' ? chunk : chunk.toString(config.encoding));
+				if (this._completed)
+					this._nextChunk();
 				if (isFunction(callback)) {
 					return callback();
 				}

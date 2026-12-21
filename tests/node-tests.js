@@ -398,4 +398,23 @@ describe('PapaParse', function() {
 		parseStream.write('a,b\n1,2\n3,4\n5,6\n');
 		parseStream.end();
 	});
+
+	it('finishes the writable side when preview is reached before the last write', function(done) {
+		var rows = [];
+		var pending = 3;
+		function step() {
+			if (--pending === 0) {
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2']]);
+				done();
+			}
+		}
+		var parseStream = Papa.parse(Papa.NODE_STREAM_INPUT, { preview: 2 });
+		parseStream.on('data', function(row) {
+			rows.push(row);
+		});
+		parseStream.on('end', step);
+		parseStream.on('finish', step);
+		parseStream.write('a,b\n1,2\n');
+		parseStream.end('3,4\n5,6\n', step);
+	});
 });
