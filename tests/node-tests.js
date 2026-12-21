@@ -417,4 +417,26 @@ describe('PapaParse', function() {
 		parseStream.write('a,b\n1,2\n');
 		parseStream.end('3,4\n5,6\n', step);
 	});
+
+	it('finishes the writable side when preview completes after the readable buffer filled', function(done) {
+		var rows = 0;
+		var pending = 3;
+		function step() {
+			if (--pending === 0) {
+				assert.strictEqual(rows, 16);
+				done();
+			}
+		}
+		var parseStream = Papa.parse(Papa.NODE_STREAM_INPUT, { preview: 16 });
+		parseStream.on('end', step);
+		parseStream.on('finish', step);
+		parseStream.write('a,b\n'.repeat(16));
+		parseStream.end('3,4\n5,6\n', step);
+		// start consuming only after the readable buffer has filled
+		setTimeout(function() {
+			parseStream.on('data', function() {
+				rows++;
+			});
+		}, 10);
+	});
 });

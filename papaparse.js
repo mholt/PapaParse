@@ -946,6 +946,10 @@ License: MIT
 				// the writeable consumer can handle more data
 				// so resume the chunk parsing
 				this._handle.resume();
+				// Resuming may have completed the parse (e.g. preview reached),
+				// in which case no further chunk will trigger the queue
+				if (this._completed)
+					this._nextChunk();
 			}
 		};
 
