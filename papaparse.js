@@ -221,7 +221,7 @@ License: MIT
 			else if (Array.isArray(_input[0]))
 				return serialize(null, _input, _skipEmptyLines);
 			else if (typeof _input[0] === 'object')
-				return serialize(_columns || Object.keys(_input[0]), _input, _skipEmptyLines);
+				return serialize(_columns || objectKeys(_input), _input, _skipEmptyLines);
 		}
 		else if (typeof _input === 'object')
 		{
@@ -237,7 +237,7 @@ License: MIT
 					_input.fields =  Array.isArray(_input.data[0])
 						? _input.fields
 						: typeof _input.data[0] === 'object'
-							? Object.keys(_input.data[0])
+							? objectKeys(_input.data)
 							: [];
 
 				if (!(Array.isArray(_input.data[0])) && typeof _input.data[0] !== 'object')
@@ -250,6 +250,23 @@ License: MIT
 		// Default (any valid paths should return before this)
 		throw new Error('Unable to serialize unrecognized input');
 
+
+		function objectKeys(data)
+		{
+			var keys = [];
+			for (var i = 0; i < data.length; i++)
+			{
+				if (typeof data[i] !== 'object' || data[i] === null)
+					continue;
+				var rowKeys = Object.keys(data[i]);
+				for (var j = 0; j < rowKeys.length; j++)
+				{
+					if (keys.indexOf(rowKeys[j]) === -1)
+						keys.push(rowKeys[j]);
+				}
+			}
+			return keys;
+		}
 
 		function unpackConfig()
 		{

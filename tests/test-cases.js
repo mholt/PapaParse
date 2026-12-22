@@ -1914,9 +1914,19 @@ var UNPARSE_TESTS = [
 	},
 	{
 		description: "With header row, with extra field in a row",
-		notes: "Extra field should be ignored; first object in array dictates header row",
+		notes: "Extra fields are included in the header row, in first-seen order",
 		input: [{ "Col1": "a", "Col2": "b", "Col3": "c" }, { "Col1": "d", "Col2": "e", "Extra": "g", "Col3": "f" }],
-		expected: 'Col1,Col2,Col3\r\na,b,c\r\nd,e,f'
+		expected: 'Col1,Col2,Col3,Extra\r\na,b,c,\r\nd,e,f,g'
+	},
+	{
+		description: "Array of objects with keys only in later rows",
+		input: [{ "a": 1, "b": 2 }, { "a": 3, "b": 4, "c": 5 }],
+		expected: 'a,b,c\r\n1,2,\r\n3,4,5'
+	},
+	{
+		description: "Data only, with keys only in later rows",
+		input: { data: [{ "a": 1 }, { "b": 2 }] },
+		expected: 'a,b\r\n1,\r\n,2'
 	},
 	{
 		description: "Specifying column names and data separately",
