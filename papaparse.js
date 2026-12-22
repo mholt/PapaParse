@@ -209,6 +209,9 @@ License: MIT
 
 		unpackConfig();
 
+		/** whether fields were inferred from row keys, rather than specified */
+		var _inferredFields = false;
+
 		var quoteCharRegex = new RegExp(escapeRegExp(_quoteChar), 'g');
 
 		if (typeof _input === 'string')
@@ -221,7 +224,7 @@ License: MIT
 			else if (Array.isArray(_input[0]))
 				return serialize(null, _input, _skipEmptyLines);
 			else if (typeof _input[0] === 'object')
-				return serialize(_columns || objectKeys(_input), _input, _skipEmptyLines);
+				return serialize(_columns || objectKeys(_input), _input, _skipEmptyLines, !_columns);
 		}
 		else if (typeof _input === 'object')
 		{
@@ -233,18 +236,17 @@ License: MIT
 				if (!_input.fields)
 					_input.fields = _input.meta && _input.meta.fields || _columns;
 
-				if (!_input.fields)
-					_input.fields =  Array.isArray(_input.data[0])
-						? _input.fields
-						: typeof _input.data[0] === 'object'
-							? objectKeys(_input.data)
-							: [];
+				if (!_input.fields && !Array.isArray(_input.data[0]))
+				{
+					_inferredFields = typeof _input.data[0] === 'object';
+					_input.fields = _inferredFields ? objectKeys(_input.data) : [];
+				}
 
 				if (!(Array.isArray(_input.data[0])) && typeof _input.data[0] !== 'object')
 					_input.data = [_input.data];	// handles input like [1,2,3] or ['asdf']
 			}
 
-			return serialize(_input.fields || [], _input.data || [], _skipEmptyLines);
+			return serialize(_input.fields || [], _input.data || [], _skipEmptyLines, _inferredFields);
 		}
 
 		// Default (any valid paths should return before this)
@@ -318,7 +320,7 @@ License: MIT
 		}
 
 		/** The double for loop that iterates the data and writes out a CSV string including header row */
-		function serialize(fields, data, skipEmptyLines)
+		function serialize(fields, data, skipEmptyLines, inferredFields)
 		{
 			var csv = '';
 
@@ -329,6 +331,15 @@ License: MIT
 
 			var hasHeader = Array.isArray(fields) && fields.length > 0;
 			var dataKeyedByField = !(Array.isArray(data[0]));
+
+			/** Reads a cell, treating inherited values as missing for inferred fields */
+			function cellValue(row, colIdx)
+			{
+				if (inferredFields && hasHeader && dataKeyedByField
+					&& !Object.prototype.hasOwnProperty.call(row, colIdx))
+					return undefined;
+				return row[colIdx];
+			}
 
 			// If there a header row, write it first
 			if (hasHeader && _writeHeader)
@@ -358,7 +369,7 @@ License: MIT
 					var line = [];
 					for (var c = 0; c < maxCol; c++) {
 						var cx = dataKeyedByField ? fields[c] : c;
-						line.push(data[row][cx]);
+						line.push(cellValue(data[row], cx));
 					}
 					emptyLine = line.join('').trim() === '';
 				}
@@ -369,7 +380,7 @@ License: MIT
 						if (col > 0 && !nullLine)
 							csv += _delimiter;
 						var colIdx = hasHeader && dataKeyedByField ? fields[col] : col;
-						csv += safe(data[row][colIdx], col);
+						csv += safe(cellValue(data[row], colIdx), col);
 					}
 					if (row < data.length - 1 && (!skipEmptyLines || (maxCol > 0 && !nullLine)))
 					{

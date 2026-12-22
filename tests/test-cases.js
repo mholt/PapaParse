@@ -1929,6 +1929,23 @@ var UNPARSE_TESTS = [
 		expected: 'a,b\r\n1,\r\n,2'
 	},
 	{
+		description: "Later row key that shadows an inherited property",
+		notes: "Rows without their own toString key should get an empty cell, not Object.prototype.toString",
+		input: [{ "id": 1 }, { "id": 2, "toString": "x" }],
+		expected: 'id,toString\r\n1,\r\n2,x'
+	},
+	{
+		description: "Data only, later row key that shadows an inherited property",
+		input: { data: [{ "id": 1 }, { "id": 2, "toString": "x" }] },
+		expected: 'id,toString\r\n1,\r\n2,x'
+	},
+	{
+		description: "Greedy empty-row check ignores inherited properties for inferred fields",
+		input: [{ "id": "" }, { "id": 2, "toString": "x" }],
+		config: { skipEmptyLines: 'greedy' },
+		expected: 'id,toString\r\n2,x'
+	},
+	{
 		description: "Specifying column names and data separately",
 		input: { fields: ["Col1", "Col2", "Col3"], data: [["a", "b", "c"], ["d", "e", "f"]] },
 		expected: 'Col1,Col2,Col3\r\na,b,c\r\nd,e,f'
