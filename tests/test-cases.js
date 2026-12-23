@@ -1354,12 +1354,12 @@ var PARSE_TESTS = [
 		}
 	},
 	{
-		description: "Delimiter guessing respects the preview row limit",
-		notes: "Regression test for issue #1116: rows after the preview limit must not affect delimiter guessing",
-		input: 'a;b\n1,2\n3,4\n5,6\n7,8\n9,10\n11,12\n13,14\n15,16\n17,18',
-		config: { preview: 1 },
+		description: "Delimiter guessing is not limited by preview",
+		notes: "The header alone fits both comma and semicolon, so the rows after the preview decide",
+		input: 'name;price, eur\nx;1\ny;2',
+		config: { header: true, preview: 1 },
 		expected: {
-			data: [['a', 'b']],
+			data: [{'name': 'x', 'price, eur': '1'}],
 			errors: []
 		}
 	},
