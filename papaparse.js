@@ -231,22 +231,27 @@ License: MIT
 			if (typeof _input.data === 'string')
 				_input.data = JSON.parse(_input.data);
 
+			// Resolve fields locally so inferred fields are not stored
+			// on the caller's object and mistaken for explicit fields
+			// (or a stale header) on a later unparse of the same input.
+			var fields = _input.fields;
+
 			if (Array.isArray(_input.data))
 			{
-				if (!_input.fields)
-					_input.fields = _input.meta && _input.meta.fields || _columns;
+				if (!fields)
+					fields = _input.meta && _input.meta.fields || _columns;
 
-				if (!_input.fields && !Array.isArray(_input.data[0]))
+				if (!fields && !Array.isArray(_input.data[0]))
 				{
 					_inferredFields = typeof _input.data[0] === 'object';
-					_input.fields = _inferredFields ? objectKeys(_input.data) : [];
+					fields = _inferredFields ? objectKeys(_input.data) : [];
 				}
 
 				if (!(Array.isArray(_input.data[0])) && typeof _input.data[0] !== 'object')
 					_input.data = [_input.data];	// handles input like [1,2,3] or ['asdf']
 			}
 
-			return serialize(_input.fields || [], _input.data || [], _skipEmptyLines, _inferredFields);
+			return serialize(fields || [], _input.data || [], _skipEmptyLines, _inferredFields);
 		}
 
 		// Default (any valid paths should return before this)

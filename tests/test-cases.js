@@ -2307,6 +2307,20 @@ describe('Unparse Tests', function() {
 	for (var i = 0; i < UNPARSE_TESTS.length; i++) {
 		generateTest(UNPARSE_TESTS[i]);
 	}
+
+	it('Unparsing the same { data } object twice gives identical CSV', function() {
+		var input = { data: [{ id: 1 }, { id: 2, toString: 'x' }] };
+		assert.strictEqual(Papa.unparse(input), 'id,toString\r\n1,\r\n2,x');
+		assert.strictEqual(Papa.unparse(input), 'id,toString\r\n1,\r\n2,x');
+		assert.strictEqual(input.fields, undefined);
+	});
+
+	it('Unparsing again after appending a row with a new column includes it', function() {
+		var input = { data: [{ id: 1 }] };
+		assert.strictEqual(Papa.unparse(input), 'id\r\n1');
+		input.data.push({ id: 2, extra: 'y' });
+		assert.strictEqual(Papa.unparse(input), 'id,extra\r\n1,\r\n2,y');
+	});
 });
 
 
