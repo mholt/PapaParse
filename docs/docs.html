@@ -515,6 +515,7 @@ var csv = Papa.unparse({
 								</td>
 								<td>
 									With <code>header: true</code>, treat missing trailing fields as empty fields instead of reporting <code>TooFewFields</code>. The empty strings go through <code>transform</code> and <code>dynamicTyping</code> like any other field. Extra fields still report <code>TooManyFields</code>.
+									Papa Parse detects the delimiter before filling missing fields. For sparse files, set <code>delimiter</code> explicitly (for example, <code>delimiter: ";"</code> for semicolon-separated data).
 								</td>
 							</tr>
 							<tr>
