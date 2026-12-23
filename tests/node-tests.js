@@ -43,6 +43,17 @@ describe('PapaParse', function() {
 		assertLongSampleParsedCorrectly(Papa.parse(longSampleRawCsv));
 	});
 
+	it('preserves the first LF and mixed CR/CRLF line ending rules', function() {
+		function linebreak(input) {
+			return Papa.parse(input, { delimiter: ',' }).meta.linebreak;
+		}
+
+		assert.strictEqual(linebreak('a,b\nc,d\r\ne,f\r\ng,h'), '\n');
+		assert.strictEqual(linebreak('a,b\rc,d\re,f'), '\r');
+		assert.strictEqual(linebreak('a,b\r\nc,d\re,f'), '\r');
+		assert.strictEqual(linebreak('a,b\r\nc,d\re,f\r\ng,h'), '\r\n');
+	});
+
 	it('Pause and resume works (Regression Test for Bug #636)', function(done) {
 		this.timeout(30000);
 		var mod200Rows = [
