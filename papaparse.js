@@ -1225,6 +1225,11 @@ License: MIT
 			function processRow(rowSource, i)
 			{
 				var row = _config.header ? {} : [];
+				if (_config.header && _config.fillMissingFields === true)
+				{
+					while (rowSource.length < _fields.length)
+						rowSource.push('');
+				}
 
 				var j;
 				for (j = 0; j < rowSource.length; j++)

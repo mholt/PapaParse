@@ -796,6 +796,29 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Pad missing trailing fields when requested",
+		input: 'A,B,C\r\na,b\r\nc',
+		config: { header: true, fillMissingFields: true, delimiter: ',' },
+		expected: {
+			data: [{"A": "a", "B": "b", "C": ""}, {"A": "c", "B": "", "C": ""}],
+			errors: []
+		}
+	},
+	{
+		description: "Padding uses the same typing as an explicit empty field",
+		input: 'A,B,C\r\n1,\r\n2,3,4,5',
+		config: { header: true, fillMissingFields: true, dynamicTyping: true, delimiter: ',' },
+		expected: {
+			data: [{"A": 1, "B": null, "C": null}, {"A": 2, "B": 3, "C": 4, "__parsed_extra": [5]}],
+			errors: [{
+				"type": "FieldMismatch",
+				"code": "TooManyFields",
+				"message": "Too many fields: expected 3 fields but parsed 4",
+				"row": 1
+			}]
+		}
+	},
+	{
 		description: "Row with too many fields",
 		input: 'A,B,C\r\na,b,c,d,e\r\nf,g,h',
 		config: { header: true },
