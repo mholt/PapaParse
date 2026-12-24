@@ -1354,6 +1354,33 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Guess a delimiter when the comment marker is also a default candidate",
+		input: '; note\nx|y\n1|2',
+		config: { comments: ';' },
+		expected: {
+			data: [['x', 'y'], ['1', '2']],
+			errors: []
+		}
+	},
+	{
+		description: "Keep guessing after a custom delimiter matches the comment marker",
+		input: '// note\nx~y\n1~2',
+		config: { comments: '//', delimitersToGuess: ['//', '~'] },
+		expected: {
+			data: [['x', 'y'], ['1', '2']],
+			errors: []
+		}
+	},
+	{
+		description: "Exclude the default comment marker from custom delimiter guesses",
+		input: '# note\nx|y#z\n1|2#3',
+		config: { comments: true, delimitersToGuess: ['#', '|'] },
+		expected: {
+			data: [['x', 'y#z'], ['1', '2#3']],
+			errors: []
+		}
+	},
+	{
 		description: "Pipe delimiter is guessed correctly when mixed with comas",
 		notes: "Guessing the delimiter should work even if there are many lines of comments at the start of the file",
 		input: 'one|two,two|three\nfour|five,five|six',
