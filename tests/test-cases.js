@@ -2329,6 +2329,47 @@ var CUSTOM_TESTS = [
 		}
 	},
 	{
+		description: "NetworkStreamer preserves UTF-8 characters split across byte ranges",
+		disabled: !XHR_ENABLED || typeof TextDecoder === 'undefined',
+		expected: [['a', 'é'], ['b', '水'], ['c', '🌍']],
+		run: function(callback) {
+			var rows = [];
+			Papa.parse(BASE_PATH + "utf-8-chunks.csv", {
+				download: true,
+				chunkSize: 3,
+				delimiter: ',',
+				newline: '\n',
+				skipEmptyLines: true,
+				step: function(result) {
+					rows.push(result.data);
+				},
+				complete: function() {
+					callback(rows);
+				}
+			});
+		}
+	},
+	{
+		description: "NetworkStreamer waits for decoded text before calling beforeFirstChunk",
+		disabled: !XHR_ENABLED || typeof TextDecoder === 'undefined',
+		expected: ['A'],
+		run: function(callback) {
+			var firstChunks = [];
+			Papa.parse(BASE_PATH + "utf-8-bom-sample.csv", {
+				download: true,
+				chunkSize: 1,
+				delimiter: ',',
+				beforeFirstChunk: function(text) {
+					firstChunks.push(text);
+				},
+				chunk: function() {},
+				complete: function() {
+					callback(firstChunks);
+				}
+			});
+		}
+	},
+	{
 		description: "Pause and resume works for chunks with NetworkStreamer",
 		disabled: !XHR_ENABLED,
 		timeout: 30000,

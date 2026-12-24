@@ -561,6 +561,7 @@ License: MIT
 		ChunkStreamer.call(this, config);
 
 		var xhr;
+		var decoder;
 
 		if (IS_WORKER)
 		{
@@ -628,6 +629,9 @@ License: MIT
 			{
 				var end = this._start + this._config.chunkSize - 1;	// minus one because byte range is inclusive
 				xhr.setRequestHeader('Range', 'bytes=' + this._start + '-' + end);
+				// A range may end in the middle of a character. Decode the bytes across requests.
+				if (typeof TextDecoder === 'function')
+					xhr.responseType = 'arraybuffer';
 			}
 
 			try {
@@ -652,10 +656,28 @@ License: MIT
 				return;
 			}
 
-			// Use chunckSize as it may be a diference on reponse lentgh due to characters with more than 1 byte
-			this._start += this._config.chunkSize ? this._config.chunkSize : xhr.responseText.length;
-			this._finished = !this._config.chunkSize || this._start >= getFileSize(xhr);
-			this.parseChunk(xhr.responseText);
+			if (xhr.responseType === 'arraybuffer')
+			{
+				if (!decoder)
+					decoder = createDecoder(xhr.getResponseHeader('Content-Type'));
+
+				var length = xhr.response ? xhr.response.byteLength : 0;
+				this._start += length;
+				this._finished = !length || this._start >= getFileSize(xhr);
+				var text = decoder.decode(xhr.response || undefined, { stream: !this._finished });
+
+				// A partial character alone must not consume the first-chunk callback.
+				if (!text && !this._finished)
+					this._nextChunk();
+				else
+					this.parseChunk(text);
+			}
+			else
+			{
+				this._start += this._config.chunkSize || xhr.responseText.length;
+				this._finished = !this._config.chunkSize || this._start >= getFileSize(xhr);
+				this.parseChunk(xhr.responseText);
+			}
 		};
 
 		this._chunkError = function(errorMessage)
@@ -668,6 +690,18 @@ License: MIT
 		{
 			this._chunkError('Request timed out after ' + this._config.downloadTimeout + 'ms');
 		};
+
+		function createDecoder(contentType)
+		{
+			// Match responseText's UTF-8 fallback when the response charset is missing or unknown.
+			var charset = /;\s*charset\s*=\s*"?([^";\s]+)/i.exec(contentType);
+			try {
+				return new TextDecoder(charset ? charset[1] : 'utf-8');
+			}
+			catch (err) {
+				return new TextDecoder();
+			}
+		}
 
 		function getFileSize(xhr)
 		{
