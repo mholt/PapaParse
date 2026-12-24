@@ -788,7 +788,7 @@ var csv = Papa.unparse({
 					</div>
 					<div class="grid-50">
 						<ul>
-							<li>If header row is enabled and more fields are found on a row of data than in the header row, an extra field will appear in that row called <code>__parsed_extra</code>. It contains an array of all data parsed from that row that extended beyond the header row.</li>
+							<li>If header row is enabled and more fields are found on a row of data than in the header row, an extra field will appear in that row called <code>__parsed_extra</code>. It contains an array of all data parsed from that row that extended beyond the header row. A column named <code>__parsed_extra</code> is automatically renamed like a duplicate header, with the original name recorded in <code>meta.renamedHeaders</code>.</li>
 						</ul>
 					</div>
 					<div class="clear"></div>
