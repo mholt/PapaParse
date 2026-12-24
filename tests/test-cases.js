@@ -2260,6 +2260,37 @@ var UNPARSE_TESTS = [
 ];
 
 describe('Unparse Tests', function() {
+	it('preserves a trailing escape character before a closing quote', function() {
+		var config = { delimiter: ',', newline: '\r\n', escapeChar: '\\' };
+		var rows = [['C:\\Bau, West\\', '42'], ['Nord', '98']];
+		var csv = '"C:\\Bau, West\\\\",42\r\nNord,98';
+		assert.strictEqual(Papa.unparse(rows, config), csv);
+		var result = Papa.parse(csv, config);
+		assert.deepEqual(result.errors, []);
+		assert.deepEqual(result.data, rows);
+	});
+
+	it('round trips runs of custom escapes before embedded and closing quotes', function() {
+		['\\', '.', '$'].forEach(function(escapeChar) {
+			var config = { delimiter: ',', newline: '\n', quotes: true, quoteChar: "'", escapeChar: escapeChar };
+			for (var n = 1; n <= 3; n++) {
+				var run = escapeChar.repeat(n);
+				var rows = [['a' + run + "',b", 'c' + run], [run + 'd', run]];
+				var result = Papa.parse(Papa.unparse(rows, config), config);
+				assert.deepEqual(result.errors, []);
+				assert.deepEqual(result.data, rows);
+			}
+		});
+	});
+
+	it('leaves custom escapes alone away from quotes', function() {
+		var config = { delimiter: ',', escapeChar: '\\' };
+		var rows = [['C:\\', '\\\\server\\a,b']];
+		var csv = 'C:\\,"\\\\server\\a,b"';
+		assert.strictEqual(Papa.unparse(rows, config), csv);
+		assert.deepEqual(Papa.parse(csv, config).data, rows);
+	});
+
 	function generateTest(test) {
 		(test.disabled ? it.skip : it)(test.description, function() {
 			var actual;
