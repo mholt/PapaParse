@@ -208,7 +208,7 @@ function stepFn(results, parser)
 	if (results)
 	{
 		if (results.data)
-			rowCount += results.data.length;
+			rowCount++;
 		if (results.errors)
 		{
 			errorCount += results.errors.length;
@@ -221,7 +221,7 @@ function completeFn(results)
 {
 	end = now();
 
-	if (results && results.errors)
+	if (!stepped && results)
 	{
 		if (results.errors)
 		{
