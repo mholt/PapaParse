@@ -1630,6 +1630,24 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Greedy filtering accepts numeric transformed headers",
+		input: 'a\n1',
+		config: { delimiter: ',', header: true, transformHeader: function() { return 0; }, skipEmptyLines: 'greedy' },
+		expected: {
+			data: [{ '0': '1' }],
+			errors: []
+		}
+	},
+	{
+		description: "Greedy filtering keeps content in the last field after whitespace",
+		input: ' ,\t,\u00a0\n ,\t,0\n,, x ',
+		config: { delimiter: ',', skipEmptyLines: 'greedy' },
+		expected: {
+			data: [[' ', '\t', '0'], ['', '', ' x ']],
+			errors: []
+		}
+	},
+	{
 		description: "Parsing with skipEmptyLines set to 'greedy'",
 		notes: "Must parse correctly without lines with no content",
 		input: 'a,b\n\n,\nc,d\n , \n""," "\n	,	\n,,,,\n',

@@ -1138,7 +1138,19 @@ License: MIT
 		};
 
 		function testEmptyLine(s) {
-			return _config.skipEmptyLines === 'greedy' ? s.join('').trim() === '' : s.length === 1 && s[0].length === 0;
+			if (_config.skipEmptyLines !== 'greedy')
+				return s.length === 1 && s[0].length === 0;
+
+			// transformHeader can return non-strings before empty rows are filtered.
+			if (_config.transformHeader && needsHeaderRow())
+				return s.join('').trim() === '';
+
+			for (var i = 0; i < s.length; i++)
+			{
+				if (s[i].trim() !== '')
+					return false;
+			}
+			return true;
 		}
 
 		function testFloat(s) {
