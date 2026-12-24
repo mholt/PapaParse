@@ -1062,10 +1062,19 @@ License: MIT
 			if (_config.preview && _config.header)
 				parserConfig.preview++;	// to compensate for header row
 
+			var remaining;
+			if (_config.preview && self.streamer && !isFunction(_config.step) && !parserConfig.header)
+			{
+				remaining = _config.preview - self.streamer._rowCount;
+				// With filtering, physical lines may not contribute to the preview.
+				if (!_config.comments && !_config.skipEmptyLines)
+					parserConfig.preview = remaining;
+			}
+
 			_input = input;
 			_parser = new Parser(parserConfig);
 			_results = _parser.parse(_input, baseIndex, ignoreLastRow);
-			processResults();
+			processResults(remaining);
 			return _paused ? { meta: { paused: true, cursor: _results.meta.cursor } } : (_results || { meta: { paused: false } });
 		};
 
@@ -1151,7 +1160,7 @@ License: MIT
 			return false;
 		}
 
-		function processResults()
+		function processResults(remaining)
 		{
 			if (_results && _delimiterError)
 			{
@@ -1168,6 +1177,12 @@ License: MIT
 
 			if (needsHeaderRow())
 				fillHeaderFields();
+
+			if (remaining !== undefined && _results.data.length > remaining)
+			{
+				_results.data = _results.data.slice(0, remaining);
+				_results.meta.truncated = true;
+			}
 
 			return applyHeaderAndDynamicTypingAndTransformation();
 		}

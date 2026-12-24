@@ -40,6 +40,26 @@ function assertLongSampleParsedCorrectly(parsedCsv) {
 }
 
 describe('PapaParse', function() {
+	[
+		{ name: 'plain rows', chunks: ['a\nb', '\nc\nd', '\ne'], expected: [['a'], ['b']] },
+		{ name: 'empty lines', chunks: ['a\n', '\nb\nc\nd\n'], config: { skipEmptyLines: true }, expected: [['a'], ['b']] },
+		{ name: 'comments', chunks: ['h\na\n', '#x\n#x\nb\nc\nd\ne\n'], config: { header: true, comments: '#' }, expected: [{ h: 'a' }, { h: 'b' }, { h: 'c' }] }
+	].forEach(function(test) {
+		it('limits preview across readable stream chunks with ' + test.name, function(done) {
+			var input = require('stream').Readable.from(test.chunks);
+			Papa.parse(input, Object.assign({
+				delimiter: ',',
+				preview: test.expected.length,
+				complete: function(results) {
+					assert.deepStrictEqual(results.data, test.expected);
+					assert.deepStrictEqual(results.errors, []);
+					done();
+				},
+				error: done
+			}, test.config));
+		});
+	});
+
 	it('synchronously parsed CSV should be correctly parsed', function() {
 		assertLongSampleParsedCorrectly(Papa.parse(longSampleRawCsv));
 	});
