@@ -257,7 +257,7 @@ License: MIT
 				return;
 
 			if (typeof _config.delimiter === 'string'
-                && !Papa.BAD_DELIMITERS.filter(function(value) { return _config.delimiter.indexOf(value) !== -1; }).length)
+				&& !hasAny(_config.delimiter, Papa.BAD_DELIMITERS))
 			{
 				_delimiter = _config.delimiter;
 			}
@@ -402,13 +402,14 @@ License: MIT
 			return needsQuotes ? _quoteChar + escapedQuoteStr + _quoteChar : escapedQuoteStr;
 		}
 
-		function hasAny(str, substrings)
-		{
-			for (var i = 0; i < substrings.length; i++)
-				if (str.indexOf(substrings[i]) > -1)
-					return true;
-			return false;
-		}
+	}
+
+	function hasAny(str, substrings)
+	{
+		for (var i = 0; i < substrings.length; i++)
+			if (str.indexOf(substrings[i]) > -1)
+				return true;
+		return false;
 	}
 
 
@@ -1383,7 +1384,7 @@ License: MIT
 		// Delimiter must be valid
 		if (typeof delim !== 'string'
 			|| delim === ''
-			|| Papa.BAD_DELIMITERS.indexOf(delim) > -1)
+			|| hasAny(delim, Papa.BAD_DELIMITERS))
 			delim = ',';
 
 		// Comment character must be valid
