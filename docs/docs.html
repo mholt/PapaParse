@@ -559,7 +559,7 @@ var csv = Papa.unparse({
 							</tr>
 							<tr>
 								<td>
-									<code>step</code>
+									<code id="step">step</code>
 								</td>
 								<td>
 									To <a href="/faq#streaming">stream</a> the input, define a callback function:
@@ -567,7 +567,7 @@ var csv = Papa.unparse({
 	console.log("Row data:", results.data);
 	console.log("Row errors:", results.errors);
 }</code></pre>
-									Streaming is necessary for large files which would otherwise crash the browser. You can call <code>parser.abort()</code> to abort parsing. And, except when using a <a href="/faq#worker">Web Worker</a>, you can call <code>parser.pause()</code> to pause it, and <code>parser.resume()</code> to resume.
+									Streaming is necessary for large files which would otherwise crash the browser. You can call <code>parser.abort()</code> to abort parsing. And, except when using a <a href="/faq#workers">Web Worker</a>, you can call <code>parser.pause()</code> to pause it, and <code>parser.resume()</code> to resume.
 								</td>
 							</tr>
 							<tr>
@@ -734,7 +734,7 @@ var csv = Papa.unparse({
 						<h4 id="results">The Parse Result Object</h4>
 
 						<p>
-							A parse result always contains three objects: data, errors, and meta. Data and errors are arrays, and meta is an object. In the step callback, the data array will only contain one element.
+							A parse result has three properties: <code>data</code>, <code>errors</code>, and <code>meta</code>.
 						</p>
 					</div>
 
@@ -746,14 +746,14 @@ var csv = Papa.unparse({
 
 					<div class="grid-50">
 						<pre><code class="language-javascript">{
-	data:   // array of parsed data
+	data:   // array of rows, or one row in step
 	errors: // array of errors
 	meta:   // object with extra info
 }</code></pre>
 					</div>
 					<div class="grid-50">
 						<ul>
-							<li><code>data</code> is an array of rows. If header is false, rows are arrays; otherwise they are objects of data keyed by the field name.</li>
+							<li><code>data</code> is an array of rows, except in the <a href="#step">step callback</a>, where it is the row itself. Each row is an array of fields by default. With <code>header: true</code>, each row is an object keyed by field name.</li>
 							<li><code>errors</code> is an array of <a href="#errors">errors</a>.</li>
 							<li><code>meta</code> contains extra information about the parse, such as delimiter used, the newline sequence, whether the process was aborted, etc. Properties in this object are not guaranteed to exist in all situations.</li>
 						</ul>
