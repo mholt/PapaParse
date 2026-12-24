@@ -40,6 +40,44 @@ function assertLongSampleParsedCorrectly(parsedCsv) {
 }
 
 describe('PapaParse', function() {
+	[
+		{ name: 'no trailing newline', input: 'a,b\nc,d\ne,f', config: {} },
+		{ name: 'chunked CRLF', input: 'a,b\r\nc,d\r\ne,f', config: { newline: '\r\n', chunkSize: 6 } },
+		{ name: 'comments', input: '#first\na,b\n#middle\nc,d\n#last', config: { comments: '#' } },
+		{ name: 'empty lines', input: 'a,b\n\nc,d', config: {} },
+		{ name: 'skipped empty lines', input: 'a,b\n\nc,d\n', config: { skipEmptyLines: true } },
+		{ name: 'headers', input: 'x,y\na,b\nc,d', config: { header: true } },
+		{ name: 'explicit fast mode', input: 'a,b\nc,d', config: { fastMode: true } }
+	].forEach(function(test) {
+		it('preserves fast mode rows and cursors across pauses with ' + test.name, function(done) {
+			var expected = [], actual = [];
+			var config = test.config;
+			config.delimiter = ',';
+			config.step = function(result) {
+				expected.push(result);
+			};
+			Papa.parse(test.input, config);
+
+			config.step = function(result, parser) {
+				actual.push(result);
+				parser.pause();
+				setImmediate(parser.resume);
+			};
+			config.complete = function() {
+				assert.deepStrictEqual(actual, expected);
+				done();
+			};
+			Papa.parse(test.input, config);
+		});
+	});
+
+	it('counts comments towards the fast mode preview limit', function() {
+		var result = Papa.parse('a,b\n#skip\nc,d\ne,f', { delimiter: ',', comments: '#', preview: 2 });
+		assert.deepStrictEqual(result.data, [['a', 'b'], ['c', 'd']]);
+		assert.strictEqual(result.meta.cursor, 14);
+		assert.strictEqual(result.meta.truncated, true);
+	});
+
 	it('synchronously parsed CSV should be correctly parsed', function() {
 		assertLongSampleParsedCorrectly(Papa.parse(longSampleRawCsv));
 	});

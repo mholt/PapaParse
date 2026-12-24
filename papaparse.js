@@ -1434,6 +1434,29 @@ License: MIT
 
 			if (fastMode || (fastMode !== false && input.indexOf(quoteChar) === -1))
 			{
+				// A step callback can pause after any row and resume with the remaining input.
+				if (stepIsFunction)
+				{
+					for (var line = 0, rowEnd = 0; rowEnd !== -1; line++)
+					{
+						rowEnd = input.indexOf(newline, cursor);
+						row = input.substring(cursor, rowEnd === -1 ? inputLen : rowEnd);
+						cursor = rowEnd === -1 ? inputLen : rowEnd + newlineLen;
+
+						if (rowEnd === -1 && ignoreLastRow)
+							return returnable();
+						if (comments && row.substring(0, commentsLen) === comments)
+							continue;
+						pushRow(row.split(delim));
+						doStep();
+						if (aborted)
+							return returnable();
+						if (preview && line >= preview)
+							return returnable(true);
+					}
+					return returnable();
+				}
+
 				var rows = input.split(newline);
 				for (var i = 0; i < rows.length; i++)
 				{
@@ -1446,16 +1469,7 @@ License: MIT
 						return returnable();
 					if (comments && row.substring(0, commentsLen) === comments)
 						continue;
-					if (stepIsFunction)
-					{
-						data = [];
-						pushRow(row.split(delim));
-						doStep();
-						if (aborted)
-							return returnable();
-					}
-					else
-						pushRow(row.split(delim));
+					pushRow(row.split(delim));
 					if (preview && i >= preview)
 					{
 						data = data.slice(0, preview);
