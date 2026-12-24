@@ -2148,6 +2148,17 @@ var UNPARSE_TESTS = [
 		expected: 'a,b\r\n1,2'
 	},
 	{
+		description: "Missing fields named after Object.prototype methods produce empty cells",
+		input: [{id: 1, constructor: 'a', toString: 'b', hasOwnProperty: 'c'}, {id: 2}],
+		expected: 'id,constructor,toString,hasOwnProperty\r\n1,a,b,c\r\n2,,,'
+	},
+	{
+		description: "Greedy empty row detection ignores missing Object.prototype columns",
+		input: [{id: ''}, {id: 2, constructor: 'a'}],
+		config: {columns: ['id', 'constructor'], skipEmptyLines: 'greedy'},
+		expected: 'id,constructor\r\n2,a'
+	},
+	{
 		description: "Column option used to manually specify keys",
 		notes: "Should not throw any error when attempting to serialize key not present in object. Columns are different than keys of the first object. When an object is missing a key then the serialized value should be an empty string.",
 		input: [{a: 1, b: '2'}, {}, {a: 3, d: 'd', c: 4,}],
