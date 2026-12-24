@@ -1914,9 +1914,36 @@ var UNPARSE_TESTS = [
 	},
 	{
 		description: "With header row, with extra field in a row",
-		notes: "Extra field should be ignored; first object in array dictates header row",
+		notes: "Extra fields are included in the header row, in first-seen order",
 		input: [{ "Col1": "a", "Col2": "b", "Col3": "c" }, { "Col1": "d", "Col2": "e", "Extra": "g", "Col3": "f" }],
-		expected: 'Col1,Col2,Col3\r\na,b,c\r\nd,e,f'
+		expected: 'Col1,Col2,Col3,Extra\r\na,b,c,\r\nd,e,f,g'
+	},
+	{
+		description: "Array of objects with keys only in later rows",
+		input: [{ "a": 1, "b": 2 }, { "a": 3, "b": 4, "c": 5 }],
+		expected: 'a,b,c\r\n1,2,\r\n3,4,5'
+	},
+	{
+		description: "Data only, with keys only in later rows",
+		input: { data: [{ "a": 1 }, { "b": 2 }] },
+		expected: 'a,b\r\n1,\r\n,2'
+	},
+	{
+		description: "Later row key that shadows an inherited property",
+		notes: "Rows without their own toString key should get an empty cell, not Object.prototype.toString",
+		input: [{ "id": 1 }, { "id": 2, "toString": "x" }],
+		expected: 'id,toString\r\n1,\r\n2,x'
+	},
+	{
+		description: "Data only, later row key that shadows an inherited property",
+		input: { data: [{ "id": 1 }, { "id": 2, "toString": "x" }] },
+		expected: 'id,toString\r\n1,\r\n2,x'
+	},
+	{
+		description: "Greedy empty-row check ignores inherited properties for inferred fields",
+		input: [{ "id": "" }, { "id": 2, "toString": "x" }],
+		config: { skipEmptyLines: 'greedy' },
+		expected: 'id,toString\r\n2,x'
 	},
 	{
 		description: "Specifying column names and data separately",
@@ -2280,6 +2307,20 @@ describe('Unparse Tests', function() {
 	for (var i = 0; i < UNPARSE_TESTS.length; i++) {
 		generateTest(UNPARSE_TESTS[i]);
 	}
+
+	it('Unparsing the same { data } object twice gives identical CSV', function() {
+		var input = { data: [{ id: 1 }, { id: 2, toString: 'x' }] };
+		assert.strictEqual(Papa.unparse(input), 'id,toString\r\n1,\r\n2,x');
+		assert.strictEqual(Papa.unparse(input), 'id,toString\r\n1,\r\n2,x');
+		assert.strictEqual(input.fields, undefined);
+	});
+
+	it('Unparsing again after appending a row with a new column includes it', function() {
+		var input = { data: [{ id: 1 }] };
+		assert.strictEqual(Papa.unparse(input), 'id\r\n1');
+		input.data.push({ id: 2, extra: 'y' });
+		assert.strictEqual(Papa.unparse(input), 'id,extra\r\n1,\r\n2,y');
+	});
 });
 
 
