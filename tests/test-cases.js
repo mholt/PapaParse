@@ -845,6 +845,24 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Duplicate headers avoid names from later normalized headers",
+		input: 'A,A,A_1,\ufeffa_2\none,two,three,four',
+		config: { header: true, transformHeader: function(header) { return header.toLowerCase(); } },
+		expected: {
+			data: [{a: 'one', a_3: 'two', a_1: 'three', a_2: 'four'}],
+			errors: [],
+			meta: {
+				delimiter: ',',
+				linebreak: '\n',
+				aborted: false,
+				truncated: false,
+				cursor: 31,
+				renamedHeaders: {a_3: 'a'},
+				fields: ['a', 'a_3', 'a_1', 'a_2']
+			}
+		}
+	},
+	{
 		description: "transformHeader accepts and optional index attribute",
 		input: 'A,B,C\r\na,b,c',
 		config: { header: true, transformHeader: function(header, i) { return i % 2 ? header.toLowerCase() : header; } },
