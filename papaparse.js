@@ -529,12 +529,12 @@ License: MIT
 		{
 			if (isFunction(this._config.error))
 				this._config.error(error);
-			else if (IS_PAPA_WORKER && this._config.error)
+			else if (IS_PAPA_WORKER)
 			{
 				global.postMessage({
 					workerId: Papa.WORKER_ID,
 					error: error,
-					finished: false
+					finished: true
 				});
 			}
 		};
@@ -1798,8 +1798,14 @@ License: MIT
 		var aborted = false;
 
 		if (msg.error)
-			worker.userError(msg.error, msg.file);
-		else if (msg.results && msg.results.data)
+		{
+			terminateWorker(msg.workerId);
+			if (isFunction(worker.userError))
+				worker.userError(msg.error, msg.file);
+			return;
+		}
+
+		if (msg.results && msg.results.data)
 		{
 			var abort = function() {
 				aborted = true;
@@ -1841,7 +1847,11 @@ License: MIT
 		var worker = workers[workerId];
 		if (isFunction(worker.userComplete))
 			worker.userComplete(results);
-		worker.terminate();
+		terminateWorker(workerId);
+	}
+
+	function terminateWorker(workerId) {
+		workers[workerId].terminate();
 		delete workers[workerId];
 	}
 
@@ -1857,24 +1867,9 @@ License: MIT
 		if (typeof Papa.WORKER_ID === 'undefined' && msg)
 			Papa.WORKER_ID = msg.workerId;
 
-		if (typeof msg.input === 'string')
-		{
-			global.postMessage({
-				workerId: Papa.WORKER_ID,
-				results: Papa.parse(msg.input, msg.config),
-				finished: true
-			});
-		}
-		else if ((global.File && msg.input instanceof File) || msg.input instanceof Object)	// thank you, Safari (see issue #106)
-		{
-			var results = Papa.parse(msg.input, msg.config);
-			if (results)
-				global.postMessage({
-					workerId: Papa.WORKER_ID,
-					results: results,
-					finished: true
-				});
-		}
+		// ChunkStreamer posts the parsed chunks or a terminal error, including for downloads.
+		if (typeof msg.input === 'string' || (global.File && msg.input instanceof File) || msg.input instanceof Object)	// see issue #106
+			Papa.parse(msg.input, msg.config);
 	}
 
 	/** Makes a deep copy of an array or object (mostly) */

@@ -3106,6 +3106,31 @@ describe('Custom Tests', function() {
 });
 
 (typeof window !== "undefined" ? describe : describe.skip)("Browser Tests", () => {
+	for (const withErrorHandler of [true, false]) {
+		it("Failed worker downloads never complete " + (withErrorHandler ? "with" : "without") + " an error handler", async() => {
+			const calls = [];
+			const terminate = Worker.prototype.terminate;
+			try {
+				await new Promise((resolve) => {
+					Worker.prototype.terminate = function() {
+						terminate.call(this);
+						resolve();
+					};
+					Papa.parse(BASE_PATH + "missing.csv", {
+						worker: true,
+						download: true,
+						error: withErrorHandler ? function(err) { calls.push(err.name); } : undefined,
+						complete: function() { calls.push("complete"); }
+					});
+				});
+				assert.deepEqual(calls, withErrorHandler ? ["Error"] : []);
+			}
+			finally {
+				Worker.prototype.terminate = terminate;
+			}
+		});
+	}
+
 	it("When parsing synchronously inside a web-worker not owned by PapaParse we should not invoke postMessage", async() => {
 		// Arrange
 		const papaParseScriptPath = new URL("../papaparse.js", window.document.baseURI).href;
