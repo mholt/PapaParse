@@ -577,7 +577,8 @@ var CORE_PARSER_TESTS = [
 		config: { fastMode: true, preview: 2 },
 		expected: {
 			data: [['a', 'b', 'c'], ['d', 'e', 'f']],
-			errors: []
+			errors: [],
+			meta: { cursor: 12, truncated: true }
 		}
 	},
 	{

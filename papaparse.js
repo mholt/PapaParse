@@ -1645,7 +1645,9 @@ License: MIT
 			function pushRow(row)
 			{
 				data.push(row);
-				lastCursor = cursor;
+				// Fast mode reads one extra row to detect a truncated preview.
+				if (!preview || data.length <= preview)
+					lastCursor = cursor;
 			}
 
 			/**
