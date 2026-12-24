@@ -466,7 +466,15 @@ License: MIT
 			// Rejoin the line we likely just split in two by chunking the file
 			var aggregate = this._partialLine + chunk;
 			this._partialLine = '';
-			var results = this._handle.parse(aggregate, this._baseIndex, !this._finished);
+			// Node streams flush with an empty chunk. A pending CR is now a complete
+			// terminator, with no extra row after it.
+			var flushCR = this._finished && !chunk && !this._config.newline && aggregate.endsWith('\r');
+			if (flushCR)
+				this._config.newline = '\r';
+			var results = this._handle.parse(aggregate, this._baseIndex, !this._finished || flushCR);
+			// An unterminated quoted field still needs normal end-of-input handling.
+			if (flushCR && results.meta.cursor === this._baseIndex)
+				results = this._handle.parse(aggregate, this._baseIndex, false);
 
 			if (this._handle.paused() || this._handle.aborted()) {
 				// Resume parses only the unconsumed input, so retain its absolute offset.
@@ -988,6 +996,8 @@ License: MIT
 		var _rowCounter = 0;	// Number of rows that have been parsed so far
 		var _input;				// The input being parsed
 		var _parser;			// The core parser being used
+		var _newlineOffset = 0;	// Prefix already checked for the first record boundary
+		var _quoted = false;
 		var _paused = false;	// Whether we are paused or not
 		var _aborted = false;	// Whether the parser has aborted or not
 		var _delimiterError;	// Temporary state between delimiter detection and processing results
@@ -1034,7 +1044,9 @@ License: MIT
 		this.parse = function(input, baseIndex, ignoreLastRow)
 		{
 			var quoteChar = _config.quoteChar || '"';
-			if (!_config.newline)
+			var detect = !_config.newline && (ignoreLastRow || _parser);
+			// Keep the original sample for delimiter detection.
+			if (!_config.newline && (!detect || !_config.delimiter))
 				_config.newline = this.guessLineEndings(input, quoteChar);
 
 			_delimiterError = false;
@@ -1056,6 +1068,9 @@ License: MIT
 				_results.meta.delimiter = _config.delimiter;
 			}
 
+			if (detect)
+				_config.newline = guessStreamLineEnding(input, quoteChar, ignoreLastRow);
+
 			var parserConfig = copy(_config);
 			// Tell the parser the header instead of reguessing on each chunk
 			parserConfig.header = needsHeaderRow();
@@ -1063,8 +1078,16 @@ License: MIT
 				parserConfig.preview++;	// to compensate for header row
 
 			_input = input;
+			// Retain the partial tail, including a possible split CRLF, in the streamer.
+			if (detect && ignoreLastRow)
+			{
+				input = _config.newline ? input.slice(0, input.lastIndexOf(_config.newline) + _config.newline.length) : '';
+				// A quote in the omitted tail still affects fast mode and preview cursors.
+				if (input && !_config.fastMode && _input.indexOf(quoteChar, input.length) !== -1)
+					parserConfig.fastMode = false;
+			}
 			_parser = new Parser(parserConfig);
-			_results = _parser.parse(_input, baseIndex, ignoreLastRow);
+			_results = _parser.parse(input, baseIndex, ignoreLastRow);
 			processResults();
 			return _paused ? { meta: { paused: true, cursor: _results.meta.cursor } } : (_results || { meta: { paused: false } });
 		};
@@ -1110,6 +1133,41 @@ License: MIT
 				_config.complete(_results);
 			_input = '';
 		};
+
+		function guessStreamLineEnding(input, quoteChar, partial)
+		{
+			// A leading comment ends at its first physical line break, even if it contains quotes.
+			var comments = _config.comments === true ? '#' : _config.comments;
+			var skipQuotes = _config.fastMode || _config.quoteChar === '' || (comments && input.startsWith(comments));
+			var tokens = skipQuotes ? /\r\n?|\n/g : new RegExp(escapeRegExp(quoteChar) + '|\\r\\n?|\\n', 'g');
+			var escapeChar = _config.escapeChar === undefined ? quoteChar : _config.escapeChar;
+			var match;
+			tokens.lastIndex = _newlineOffset;
+			while ((match = tokens.exec(input)))
+			{
+				if (match[0] === quoteChar)
+				{
+					if (!_quoted)
+						_quoted = !match.index || input.endsWith(_config.delimiter, match.index);
+					else if (escapeChar !== quoteChar)
+						_quoted = input[match.index - 1] === escapeChar;
+					else if (partial && tokens.lastIndex === input.length)
+						break;	// A doubled quote may be split across chunks.
+					else if (input[tokens.lastIndex] === quoteChar)
+						tokens.lastIndex++;
+					else
+						_quoted = false;
+				}
+				else if (!_quoted)
+				{
+					if (partial && match[0] === '\r' && tokens.lastIndex === input.length)
+						break;	// Wait to see whether the next chunk starts with LF.
+					return match[0];
+				}
+			}
+			_newlineOffset = match ? match.index : input.length;
+			return '';
+		}
 
 		this.guessLineEndings = function(input, quoteChar)
 		{

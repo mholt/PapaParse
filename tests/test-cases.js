@@ -3061,6 +3061,89 @@ var CUSTOM_TESTS = [
 	},
 ];
 
+describe('Streamed line endings', function() {
+	it('keeps CRLF out of headers and values at every chunk boundary', function() {
+		var csv = 'id,"city"\r\n1,Paris\r\n2,Tokyo';
+		for (var size = 1; size <= csv.length; size++) {
+			const rows = [];
+			Papa.parse(csv, {
+				header: true,
+				delimiter: ',',
+				chunkSize: size,
+				chunk: function(results) {
+					assert.deepEqual(results.errors, []);
+					rows.push(...results.data);
+				}
+			});
+			assert.deepEqual(rows, [{id: '1', city: 'Paris'}, {id: '2', city: 'Tokyo'}], 'chunk size ' + size);
+		}
+	});
+
+	it('preserves preview cursors when the only quote is in a partial row', function() {
+		for (let preview = 1; preview <= 2; preview++) {
+			const chunks = [];
+			Papa.parse('a,b\nc,d\ne,"x"\nf,y', {
+				delimiter: ',',
+				preview: preview,
+				chunkSize: 11,
+				chunk: function(results) {
+					chunks.push(results);
+				}
+			});
+			assert.strictEqual(chunks.length, 1);
+			assert.strictEqual(chunks[0].data.length, preview);
+			assert.strictEqual(chunks[0].meta.cursor, 4 * preview);
+			assert.strictEqual(chunks[0].meta.truncated, true);
+		}
+	});
+
+	function parseRows(csv, chunkSize, options) {
+		var rows = [];
+		Papa.parse(csv, Object.assign({
+			delimiter: ',',
+			chunkSize: chunkSize,
+			step: function(results) {
+				rows.push(results.data);
+			}
+		}, options));
+		return rows;
+	}
+
+	it('does not cache a line break inside an unfinished quoted field', function() {
+		var rows = parseRows('"New\nYork",US\rParis,FR\rTokyo,JP', 5);
+		assert.deepEqual(rows, [['New\nYork', 'US'], ['Paris', 'FR'], ['Tokyo', 'JP']]);
+	});
+
+	it('uses the first complete row even if the next field contains multiple CRs', function() {
+		var rows = parseRows('a,b\r\nc,"d\re\rf"\r\nh,k', 12);
+		assert.deepEqual(rows, [['a', 'b'], ['c', 'd\re\rf'], ['h', 'k']]);
+	});
+
+	it('recognizes escaped quotes across chunk boundaries', function() {
+		var csv = '"A\\"B\rC",d\ne,f';
+		for (var size = 1; size < csv.length; size++)
+			assert.deepEqual(parseRows(csv, size, {escapeChar: '\\'}), [['A"B\rC', 'd'], ['e', 'f']]);
+	});
+
+	it('ignores a quote in a leading comment', function() {
+		var rows = parseRows('# "\n"a\rb",c\nd,e', 3, {comments: '#'});
+		assert.deepEqual(rows, [['a\rb', 'c'], ['d', 'e']]);
+	});
+
+	it('ignores a quote in an unquoted field', function() {
+		var rows = parseRows('A,B",C\r\nD,E,F', 8);
+		assert.deepEqual(rows, [['A', 'B"', 'C'], ['D', 'E', 'F']]);
+	});
+
+	it('finds the first row boundary beyond the line ending sample limit', function() {
+		var field = 'a\r' + 'z'.repeat(1024 * 1024);
+		var rows = parseRows('"' + field + '",b\nc,d\ne,f', 1024 * 1024);
+		assert.strictEqual(rows.length, 3);
+		assert.strictEqual(rows[0][0], field);
+		assert.deepEqual(rows.slice(1), [['c', 'd'], ['e', 'f']]);
+	});
+});
+
 describe('Pause and resume cursors', function() {
 	it('preserves absolute step cursors after resuming', function(done) {
 		var cursors = [];
