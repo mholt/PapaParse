@@ -1118,23 +1118,28 @@ License: MIT
 			var re = new RegExp(escapeRegExp(quoteChar) + '([^]*?)' + escapeRegExp(quoteChar), 'gm');
 			input = input.replace(re, '');
 
-			var r = input.split('\r');
-
-			var n = input.split('\n');
-
-			var nAppearsFirst = (n.length > 1 && n[0].length < r[0].length);
-
-			if (r.length === 1 || nAppearsFirst)
+			var cr = input.indexOf('\r');
+			if (cr === -1)
 				return '\n';
 
-			var numWithN = 0;
-			for (var i = 0; i < r.length; i++)
+			var lf = input.indexOf('\n');
+			if (lf === -1)
+				return '\r';
+			if (lf < cr)
+				return '\n';
+
+			// Count CRLF pairs without splitting the sample into two arrays.
+			// As before, prefer CRLF only for a strict majority of the CRs.
+			var crCount = 0, crlfCount = 0;
+			while (cr !== -1)
 			{
-				if (r[i][0] === '\n')
-					numWithN++;
+				crCount++;
+				if (input[cr + 1] === '\n')
+					crlfCount++;
+				cr = input.indexOf('\r', cr + 1);
 			}
 
-			return numWithN >= r.length / 2 ? '\r\n' : '\r';
+			return crlfCount * 2 > crCount ? '\r\n' : '\r';
 		};
 
 		function testEmptyLine(s) {
