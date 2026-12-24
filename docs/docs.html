@@ -431,6 +431,7 @@ var csv = Papa.unparse({
 	quoteChar: '"',
 	escapeChar: '"',
 	header: false,
+	fillMissingFields: false,
 	transformHeader: undefined,
 	dynamicTyping: false,
 	preview: 0,
@@ -504,8 +505,17 @@ var csv = Papa.unparse({
 									<code>header</code>
 								</td>
 								<td>
-									If true, the first row of parsed data will be interpreted as field names. An array of field names will be returned in <a href="#meta">meta</a>, and each row of data will be an object of values keyed by field name instead of a simple array. Rows with a different number of fields from the header row will produce an error. 
+									If true, the first row of parsed data will be interpreted as field names. An array of field names will be returned in <a href="#meta">meta</a>, and each row of data will be an object of values keyed by field name instead of a simple array. Rows with a different number of fields from the header row will produce an error by default.
 									Warning: Duplicated field names will be automatically renamed to avoid values in previous fields having the same name to be overwritten. Renamed fields with original (or transformed by <code>transformHeader</code>) are stored in <code>ParseResult.meta.renamedHeaders</code>
+								</td>
+							</tr>
+							<tr>
+								<td>
+									<code>fillMissingFields</code>
+								</td>
+								<td>
+									With <code>header: true</code>, treat missing trailing fields as empty fields instead of reporting <code>TooFewFields</code>. The empty strings go through <code>transform</code> and <code>dynamicTyping</code> like any other field. Extra fields still report <code>TooManyFields</code>.
+									Papa Parse detects the delimiter before filling missing fields. For sparse files, set <code>delimiter</code> explicitly (for example, <code>delimiter: ";"</code> for semicolon-separated data).
 								</td>
 							</tr>
 							<tr>
