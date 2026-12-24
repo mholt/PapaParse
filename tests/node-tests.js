@@ -291,6 +291,13 @@ describe('PapaParse', function() {
 		});
 	});
 
+	it('StringStreamer inherits from ChunkStreamer like the other streamers', function() {
+		assert.strictEqual(
+			Object.getPrototypeOf(Papa.StringStreamer.prototype),
+			Object.getPrototypeOf(Papa.NetworkStreamer.prototype)
+		);
+	});
+
 	it('handles utf-8 BOM encoded files', function(done) {
 		Papa.parse(utf8BomSampleRawCsv, {
 			header: true,
