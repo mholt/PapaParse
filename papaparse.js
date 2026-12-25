@@ -289,7 +289,7 @@ License: MIT
 				_columns = _config.columns;
 			}
 
-			if (_config.escapeChar !== undefined) {
+			if (typeof _config.escapeChar === 'string') {
 				_escapedQuote = _config.escapeChar + _quoteChar;
 			}
 
@@ -1384,7 +1384,7 @@ License: MIT
 			quoteChar = config.quoteChar;
 		}
 		var escapeChar = quoteChar;
-		if (config.escapeChar !== undefined) {
+		if (typeof config.escapeChar === 'string') {
 			escapeChar = config.escapeChar;
 		}
 
