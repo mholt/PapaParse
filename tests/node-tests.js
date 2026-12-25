@@ -335,4 +335,47 @@ describe('PapaParse', function() {
 			''
 		].join('\r\n'));
 	});
+
+	it('keeps a __proto__ header as an own property of each row', function() {
+		var protoKey = '__proto__';
+		var parsed = Papa.parse('__proto__,__proto__,name\n1,2,Ada', { header: true });
+
+		assert.deepEqual(parsed.meta.fields, ['__proto__', '__proto___1', 'name']);
+		assert.strictEqual(Object.prototype.hasOwnProperty.call(parsed.data[0], '__proto__'), true);
+		assert.strictEqual(parsed.data[0][protoKey], '1');
+		assert.strictEqual(parsed.data[0].__proto___1, '2');
+		assert.strictEqual(parsed.data[0].name, 'Ada');
+		assert.strictEqual(Object.getPrototypeOf(parsed.data[0]), Object.prototype);
+		assert.deepEqual(Object.keys(parsed.data[0]), ['__proto__', '__proto___1', 'name']);
+	});
+
+	it('does not let a transformed __proto__ value replace the row prototype', function() {
+		var protoKey = '__proto__';
+		var parsed = Papa.parse('__proto__\nx', {
+			header: true,
+			transform: function() { return { polluted: true }; }
+		});
+
+		assert.deepEqual(parsed.data[0][protoKey], { polluted: true });
+		assert.strictEqual(Object.getPrototypeOf(parsed.data[0]), Object.prototype);
+		assert.strictEqual({}.polluted, undefined);
+	});
+
+	it('applies a dynamicTyping function to a __proto__ header', function() {
+		var protoKey = '__proto__';
+		var calls = 0;
+		var parsed = Papa.parse('__proto__,name\n42,Ada\n43,Grace', {
+			header: true,
+			dynamicTyping: function(field) {
+				calls++;
+				return field === '__proto__';
+			}
+		});
+
+		assert.strictEqual(parsed.data[0][protoKey], 42);
+		assert.strictEqual(parsed.data[1][protoKey], 43);
+		assert.strictEqual(parsed.data[0].name, 'Ada');
+		// The function result is cached per field, including __proto__.
+		assert.strictEqual(calls, 2);
+	});
 });
