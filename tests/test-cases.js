@@ -3061,6 +3061,28 @@ var CUSTOM_TESTS = [
 	},
 ];
 
+describe('Streaming comments', function() {
+	[true, false].forEach(function(fastMode) {
+		it('advances the cursor past complete comments only (fastMode: ' + fastMode + ')', function() {
+			var cursors = [];
+			var rows = [];
+			Papa.parse('#a\r\n#b\r\n#c\r\nx,y\r\n#end', {
+				comments: '#',
+				delimiter: ',',
+				newline: '\r\n',
+				fastMode: fastMode,
+				chunkSize: 5,
+				chunk: function(results) {
+					cursors.push(results.meta.cursor);
+					rows = rows.concat(results.data);
+				}
+			});
+			assert.deepEqual(cursors, [4, 8, 12, 17, 21]);
+			assert.deepEqual(rows, [['x', 'y']]);
+		});
+	});
+});
+
 describe('Pause and resume cursors', function() {
 	it('preserves absolute step cursors after resuming', function(done) {
 		var cursors = [];

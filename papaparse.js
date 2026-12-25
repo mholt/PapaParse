@@ -1445,7 +1445,10 @@ License: MIT
 					else if (ignoreLastRow)
 						return returnable();
 					if (comments && row.substring(0, commentsLen) === comments)
+					{
+						lastCursor = cursor;
 						continue;
+					}
 					if (stepIsFunction)
 					{
 						data = [];
@@ -1598,9 +1601,14 @@ License: MIT
 				// Comment found at start of new line
 				if (comments && row.length === 0 && input.substring(cursor, cursor + commentsLen) === comments)
 				{
-					if (nextNewline === -1)	// Comment ends at EOF
+					if (nextNewline === -1)
+					{
+						if (!ignoreLastRow)
+							lastCursor = input.length;
 						return returnable();
+					}
 					cursor = nextNewline + newlineLen;
+					lastCursor = cursor;
 					nextNewline = input.indexOf(newline, cursor);
 					if (nextDelim !== -1 && nextDelim < cursor)
 						nextDelim = input.indexOf(delim, cursor);
