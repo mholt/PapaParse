@@ -1880,6 +1880,13 @@ describe('Parse Async Tests', function() {
 
 
 // Tests for Papa.unparse() function (JSON to CSV)
+// Rows whose columns are getters on the class, like the models of many ORMs
+function GetterRow(a, b) {
+	Object.defineProperty(this, '_values', {value: {a: a, b: b}});
+}
+Object.defineProperty(GetterRow.prototype, 'a', {get: function() { return this._values.a; }});
+Object.defineProperty(GetterRow.prototype, 'b', {get: function() { return this._values.b; }});
+
 var UNPARSE_TESTS = [
 	{
 		description: "A simple row",
@@ -2160,6 +2167,24 @@ var UNPARSE_TESTS = [
 		input: { data: [{a: 1, b: '2'}, {}, {a: 3, d: 'd', c: 4,}] },
 		config: {columns: ['a', 'b', 'c']},
 		expected: 'a,b,c\r\n1,2,\r\n\r\n3,,4'
+	},
+	{
+		description: "Column option with values that come from class getters",
+		notes: "Object.keys does not list getters, so these rows must not be mistaken for empty objects.",
+		input: [new GetterRow(1, 'x'), {}, new GetterRow(2, 'y')],
+		config: {columns: ['a', 'b']},
+		expected: 'a,b\r\n1,x\r\n\r\n2,y'
+	},
+	{
+		description: "Column option with values that come from class getters when skipEmptyLines is true",
+		input: [new GetterRow(1, 'x'), {}, new GetterRow(2, 'y')],
+		config: {columns: ['a', 'b'], skipEmptyLines: true},
+		expected: 'a,b\r\n1,x\r\n2,y'
+	},
+	{
+		description: "Fields with values that are inherited from a prototype",
+		input: {fields: ['a', 'b'], data: [Object.create({a: 1, b: 'x'}), {a: 2, b: 'y'}]},
+		expected: 'a,b\r\n1,x\r\n2,y'
 	},
 	{
 		description: "Use different escapeChar",

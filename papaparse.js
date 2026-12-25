@@ -313,6 +313,14 @@ License: MIT
 			var hasHeader = Array.isArray(fields) && fields.length > 0;
 			var dataKeyedByField = !(Array.isArray(data[0]));
 
+			// Values can also come from getters or a prototype, which Object.keys does not list
+			function hasNoValues(row)
+			{
+				return Object.keys(row).length === 0 && !fields.some(function(field, i) {
+					return row[dataKeyedByField ? field : i] !== undefined;
+				});
+			}
+
 			// If there a header row, write it first
 			if (hasHeader && _writeHeader)
 			{
@@ -332,7 +340,7 @@ License: MIT
 				var maxCol = hasHeader ? fields.length : data[row].length;
 
 				var emptyLine = false;
-				var nullLine = hasHeader ? Object.keys(data[row]).length === 0 : data[row].length === 0;
+				var nullLine = hasHeader ? hasNoValues(data[row]) : data[row].length === 0;
 				if (skipEmptyLines && !hasHeader)
 				{
 					emptyLine = skipEmptyLines === 'greedy' ? data[row].join('').trim() === '' : data[row].length === 1 && (data[row][0] === null || data[row][0] === undefined || data[row][0].length === 0);
