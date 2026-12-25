@@ -335,4 +335,205 @@ describe('PapaParse', function() {
 			''
 		].join('\r\n'));
 	});
+
+	it('applies backpressure to the source stream while paused in step mode', function(done) {
+		var Readable = require('stream').Readable;
+		var chunkSize = 16 * 1024;
+		var totalChunks = 64;
+		var rowText = 'alpha,beta,gamma\n';
+		var rowsPerChunk = Math.floor(chunkSize / rowText.length);
+		var chunkText = rowText.repeat(rowsPerChunk);
+		var chunksPushed = 0;
+		var rowsSeen = 0;
+		var paused = false;
+
+		var source = new Readable({
+			highWaterMark: chunkSize,
+			read: function() {
+				if (chunksPushed >= totalChunks) {
+					this.push(null);
+					return;
+				}
+				chunksPushed++;
+				this.push(chunkText);
+			}
+		});
+
+		Papa.parse(source, {
+			step: function(results, parser) {
+				rowsSeen++;
+				if (!paused) {
+					paused = true;
+					parser.pause();
+					setTimeout(function() {
+						try {
+							assert.strictEqual(source.isPaused(), true);
+							assert.ok(
+								chunksPushed <= 3,
+								'expected source backpressure while paused, but pushed ' + chunksPushed + ' of ' + totalChunks + ' chunks'
+							);
+							parser.resume();
+						} catch (err) {
+							source.destroy();
+							done(err);
+						}
+					}, 100);
+				}
+			},
+			error: function(err) {
+				done(err);
+			},
+			complete: function() {
+				try {
+					assert.strictEqual(rowsSeen, totalChunks * rowsPerChunk);
+					done();
+				} catch (err) {
+					done(err);
+				}
+			}
+		});
+	});
+
+	it('applies backpressure to the source stream while paused in chunk mode', function(done) {
+		var Readable = require('stream').Readable;
+		var chunkSize = 16 * 1024;
+		var totalChunks = 64;
+		var rowText = 'alpha,beta,gamma\n';
+		var rowsPerChunk = Math.floor(chunkSize / rowText.length);
+		var chunkText = rowText.repeat(rowsPerChunk);
+		var chunksPushed = 0;
+		var rowsSeen = 0;
+		var paused = false;
+
+		var source = new Readable({
+			highWaterMark: chunkSize,
+			read: function() {
+				if (chunksPushed >= totalChunks) {
+					this.push(null);
+					return;
+				}
+				chunksPushed++;
+				this.push(chunkText);
+			}
+		});
+
+		Papa.parse(source, {
+			chunk: function(results, parser) {
+				rowsSeen += results.data.length;
+				if (!paused) {
+					paused = true;
+					parser.pause();
+					setTimeout(function() {
+						try {
+							assert.strictEqual(source.isPaused(), true);
+							assert.ok(
+								chunksPushed <= 3,
+								'expected source backpressure while paused, but pushed ' + chunksPushed + ' of ' + totalChunks + ' chunks'
+							);
+							parser.resume();
+						} catch (err) {
+							source.destroy();
+							done(err);
+						}
+					}, 100);
+				}
+			},
+			error: function(err) {
+				done(err);
+			},
+			complete: function() {
+				try {
+					assert.strictEqual(rowsSeen, totalChunks * rowsPerChunk);
+					done();
+				} catch (err) {
+					done(err);
+				}
+			}
+		});
+	});
+
+	it('preserves all rows and keeps the source paused across per-row async pause/resume', function(done) {
+		var Readable = require('stream').Readable;
+		var chunks = [
+			'a,b\n1,one\n2,two\n3,th',
+			'ree\n4,four\n5,five\n',
+			'6,six\n7,seven'
+		];
+		var index = 0;
+		var resumeCalls = 0;
+		var source = new Readable({
+			highWaterMark: 16,
+			read: function() {
+				if (index < chunks.length) {
+					this.push(chunks[index++]);
+				} else {
+					this.push(null);
+				}
+			}
+		});
+		var originalResume = source.resume.bind(source);
+		source.resume = function() {
+			resumeCalls++;
+			return originalResume();
+		};
+
+		var rows = [];
+		Papa.parse(source, {
+			header: true,
+			step: function(results, parser) {
+				rows.push(results.data);
+				parser.pause();
+				setImmediate(function() {
+					try {
+						if (!source.readableEnded) {
+							assert.strictEqual(source.isPaused(), true);
+						}
+						parser.resume();
+					} catch (err) {
+						source.destroy();
+						done(err);
+					}
+				});
+			},
+			error: function(err) {
+				done(err);
+			},
+			complete: function() {
+				try {
+					assert.deepEqual(rows, [
+						{ a: '1', b: 'one' },
+						{ a: '2', b: 'two' },
+						{ a: '3', b: 'three' },
+						{ a: '4', b: 'four' },
+						{ a: '5', b: 'five' },
+						{ a: '6', b: 'six' },
+						{ a: '7', b: 'seven' }
+					]);
+					// Source should only be resumed between chunks, not on every row inside a chunk
+					assert.ok(
+						resumeCalls <= chunks.length + 1,
+						'expected at most ' + (chunks.length + 1) + ' source.resume() calls, got ' + resumeCalls
+					);
+					done();
+				} catch (err) {
+					done(err);
+				}
+			}
+		});
+	});
+
+	it('ReadableStreamStreamer pause and resume control the underlying stream', function() {
+		var PassThrough = require('stream').PassThrough;
+		var source = new PassThrough();
+		var streamer = new Papa.ReadableStreamStreamer({});
+		streamer.stream(source);
+
+		assert.strictEqual(source.isPaused(), false);
+		streamer.pause();
+		assert.strictEqual(source.isPaused(), true);
+		streamer.resume();
+		assert.strictEqual(source.isPaused(), false);
+
+		source.end();
+	});
 });
