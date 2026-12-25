@@ -1200,11 +1200,25 @@ License: MIT
 		}
 
 		function shouldApplyDynamicTyping(field) {
-			// Cache function values to avoid calling it for each row
-			if (_config.dynamicTypingFunction && _config.dynamicTyping[field] === undefined) {
-				_config.dynamicTyping[field] = _config.dynamicTypingFunction(field);
+			// Cache function values to avoid calling it for each row.
+			// Use own-property checks so a field named "__proto__" does not
+			// read Object.prototype or lose its cached value to the
+			// __proto__ setter.
+			var hasCachedValue = _config.dynamicTyping !== null
+				&& typeof _config.dynamicTyping === 'object'
+				&& Object.prototype.hasOwnProperty.call(_config.dynamicTyping, field);
+			if (_config.dynamicTypingFunction && !hasCachedValue) {
+				Object.defineProperty(_config.dynamicTyping, field, {
+					value: _config.dynamicTypingFunction(field),
+					writable: true,
+					enumerable: true,
+					configurable: true
+				});
+				hasCachedValue = true;
 			}
-			return (_config.dynamicTyping[field] || _config.dynamicTyping) === true;
+			if (hasCachedValue)
+				return _config.dynamicTyping[field] === true;
+			return _config.dynamicTyping === true;
 		}
 
 		function parseDynamic(field, value)
@@ -1252,6 +1266,18 @@ License: MIT
 					{
 						row[field] = row[field] || [];
 						row[field].push(value);
+					}
+					else if (field === '__proto__')
+					{
+						// Plain assignment would invoke the __proto__ setter
+						// and silently drop the column (or replace the row's
+						// prototype for object values from transform).
+						Object.defineProperty(row, field, {
+							value: value,
+							writable: true,
+							enumerable: true,
+							configurable: true
+						});
 					}
 					else
 						row[field] = value;
