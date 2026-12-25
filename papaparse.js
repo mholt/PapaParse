@@ -551,6 +551,8 @@ License: MIT
 			this._config = configCopy;	// persist the copy to the caller
 		}
 	}
+	ChunkStreamer.prototype.pause = function() {};
+	ChunkStreamer.prototype.resume = function() {};
 
 
 	function NetworkStreamer(config)
@@ -793,13 +795,15 @@ License: MIT
 		this.pause = function()
 		{
 			ChunkStreamer.prototype.pause.apply(this, arguments);
-			this._input.pause();
+			if (this._input && isFunction(this._input.pause))
+				this._input.pause();
 		};
 
 		this.resume = function()
 		{
 			ChunkStreamer.prototype.resume.apply(this, arguments);
-			this._input.resume();
+			if (parseOnData && !streamHasEnded && this._input && isFunction(this._input.resume))
+				this._input.resume();
 		};
 
 		this.stream = function(stream)
@@ -1082,6 +1086,9 @@ License: MIT
 			// If it is streaming via "chunking", the reader will start appending correctly already so no need to substring,
 			// otherwise we can get duplicate content within a row
 			_input = isFunction(_config.chunk) ? "" : _input.substring(_parser.getCharIndex());
+
+			if (self.streamer && isFunction(self.streamer.pause))
+				self.streamer.pause();
 		};
 
 		this.resume = function()
@@ -1089,6 +1096,8 @@ License: MIT
 			if(self.streamer._halted) {
 				_paused = false;
 				self.streamer.parseChunk(_input, true);
+				if (!_paused && !_aborted && isFunction(self.streamer.resume))
+					self.streamer.resume();
 			} else {
 				// Bugfix: #636 In case the processing hasn't halted yet
 				// wait for it to halt in order to resume
