@@ -369,12 +369,20 @@ License: MIT
 			if (typeof str === 'undefined' || str === null)
 				return '';
 
-			if (str.constructor === Date)
+			if (typeof str === 'object' && (Object.prototype.toString.call(str) === '[object Date]' || Symbol.toStringTag in str))
 			{
-				// Return empty string for invalid dates
-				if (isNaN(str.getTime()))
-					return '';
-				return str.toISOString();
+				try
+				{
+					// Verify the internal Date slot so cross-realm and subclass
+					// Dates match, but Symbol.toStringTag spoofs do not.
+					if (isNaN(Date.prototype.getTime.call(str)))
+						return '';
+					return Date.prototype.toISOString.call(str);
+				}
+				catch (e)
+				{
+					// Not a real Date; fall through to normal serialization.
+				}
 			}
 
 			var needsQuotes = false;
