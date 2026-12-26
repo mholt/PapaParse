@@ -1468,7 +1468,7 @@ License: MIT
 			var nextDelim = input.indexOf(delim, cursor);
 			var nextNewline = input.indexOf(newline, cursor);
 			var quoteCharRegex = new RegExp(escapeRegExp(escapeChar) + escapeRegExp(quoteChar), 'g');
-			var quoteSearch = input.indexOf(quoteChar, cursor);
+			var quoteSearch;
 
 			// Parser loop
 			for (;;)
@@ -1540,11 +1540,6 @@ License: MIT
 							row.push(input.substring(cursor, quoteSearch).replace(quoteCharRegex, quoteChar));
 							cursor = quoteSearch + 1 + spacesBetweenQuoteAndDelimiter + delimLen;
 
-							// If char after following delimiter is not quoteChar, we find next quote char position
-							if (input[quoteSearch + 1 + spacesBetweenQuoteAndDelimiter + delimLen] !== quoteChar)
-							{
-								quoteSearch = input.indexOf(quoteChar, cursor);
-							}
 							if (nextDelim !== -1 && nextDelim < cursor)
 								nextDelim = input.indexOf(delim, cursor);
 							if (nextNewline !== -1 && nextNewline < cursor)
@@ -1562,7 +1557,6 @@ License: MIT
 							// Only search again if we skipped a delimiter in the quoted field.
 							if (nextDelim !== -1 && nextDelim < cursor)
 								nextDelim = input.indexOf(delim, cursor);
-							quoteSearch = input.indexOf(quoteChar, cursor);	// we search for first quote in next line
 
 							if (stepIsFunction)
 							{
