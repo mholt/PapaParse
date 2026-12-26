@@ -975,6 +975,15 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Dynamic typing keeps values at both safe integer boundaries as strings",
+		input: '9007199254740991,9007199254740992,9007199254740993,-9007199254740991,-9007199254740992,-9007199254740993',
+		config: { dynamicTyping: true },
+		expected: {
+			data: [[9007199254740991, "9007199254740992", "9007199254740993", -9007199254740991, "-9007199254740992", "-9007199254740993"]],
+			errors: []
+		}
+	},
+	{
 		description: "Dynamic typing converts boolean literals",
 		input: 'true,false,T,F,TRUE,FALSE,True,False',
 		config: { dynamicTyping: true },
