@@ -123,6 +123,14 @@ License: MIT
 
 		if (_config.worker && Papa.WORKERS_SUPPORTED)
 		{
+			// A blob worker can't resolve a relative download URL against the document.
+			if (_config.download && typeof _input === 'string' && global.document)
+			{
+				var link = global.document.createElement('a');
+				link.href = stripBom(_input);
+				_input = link.href;
+			}
+
 			var w = newWorker();
 
 			w.userStep = _config.step;
