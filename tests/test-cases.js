@@ -3061,6 +3061,58 @@ var CUSTOM_TESTS = [
 	},
 ];
 
+describe('Streaming delimiter detection', function() {
+	function parseChunks(input, options) {
+		var rows = [];
+		Papa.parse(input, Object.assign({
+			newline: '\n',
+			chunk: function(results) {
+				assert.deepEqual(results.errors, []);
+				rows = rows.concat(results.data);
+			}
+		}, options));
+		return rows;
+	}
+
+	// Split before, at and after the header boundary, and inside a quoted field.
+	[1, 8, 9, 13, 17].forEach(function(size) {
+		it('uses complete records with chunkSize ' + size, function() {
+			var rows = parseChunks('id;name\n1;"A\nB"\n2;Lin', {header: true, chunkSize: size});
+			assert.deepEqual(rows, [{id: '1', name: 'A\nB'}, {id: '2', name: 'Lin'}]);
+		});
+	});
+
+	it('waits for a quoted first record containing a comma and a newline', function() {
+		var rows = parseChunks('a;"x,\ny"\n1;v', {chunkSize: 6});
+		assert.deepEqual(rows, [['a', 'x,\ny'], ['1', 'v']]);
+	});
+
+	it('keeps a quoted header when a chunk splits the CRLF after its closing quote', function() {
+		var rows = [];
+		Papa.parse('id;"a\r\nb"\r\n1;x', {
+			newline: '\r\n',
+			header: true,
+			chunkSize: 10,
+			step: function(result) {
+				rows.push(result.data);
+			}
+		});
+		assert.deepEqual(rows, [{id: '1', 'a\r\nb': 'x'}]);
+	});
+
+	it('waits past skipped lines before committing to a delimiter', function() {
+		var input = 'id;name\n1;Lin';
+		var expected = [['id', 'name'], ['1', 'Lin']];
+		assert.deepEqual(parseChunks('\n' + input, {skipEmptyLines: true, chunkSize: 3}), expected);
+		assert.deepEqual(parseChunks('  \n' + input, {skipEmptyLines: 'greedy', chunkSize: 5}), expected);
+		assert.deepEqual(parseChunks('# note\n' + input, {comments: '#', chunkSize: 9}), expected);
+	});
+
+	it('uses the final record even without a trailing newline', function() {
+		assert.deepEqual(parseChunks('a|b', {chunkSize: 1}), [['a', 'b']]);
+	});
+});
+
 describe('Pause and resume cursors', function() {
 	it('preserves absolute step cursors after resuming', function(done) {
 		var cursors = [];
