@@ -780,6 +780,29 @@ License: MIT
 	StringStreamer.prototype.constructor = StringStreamer;
 
 
+	// Keep incomplete characters between Buffer chunks. A string (including
+	// the final empty string) ends the current sequence of encoded bytes.
+	function createStreamDecoder(encoding)
+	{
+		var decoder;
+		return function(chunk)
+		{
+			if (typeof chunk === 'string')
+				return decoder ? decoder.end() + chunk : chunk;
+
+			if (typeof PAPA_BROWSER_CONTEXT === 'undefined' && typeof Buffer !== 'undefined' && Buffer.isBuffer(chunk))
+			{
+				if (!decoder)
+				{
+					var StringDecoder = require('string_decoder').StringDecoder;
+					decoder = new StringDecoder(encoding);
+				}
+				return decoder.write(chunk);
+			}
+			return chunk.toString(encoding);
+		};
+	}
+
 	function ReadableStreamStreamer(config)
 	{
 		config = config || {};
@@ -789,6 +812,7 @@ License: MIT
 		var queue = [];
 		var parseOnData = true;
 		var streamHasEnded = false;
+		var decode = createStreamDecoder(config.encoding);
 
 		this.pause = function()
 		{
@@ -835,7 +859,11 @@ License: MIT
 		{
 			try
 			{
-				queue.push(typeof chunk === 'string' ? chunk : chunk.toString(this._config.encoding));
+				var text = decode(chunk);
+				// Do not guess the delimiter from a partial first character.
+				if (!text && !streamHasEnded)
+					return;
+				queue.push(text);
 
 				if (parseOnData)
 				{
@@ -881,6 +909,7 @@ License: MIT
 		var writeStreamHasFinished = false;
 		var parseCallbackQueue = [];
 		var stream = null;
+		var decode = createStreamDecoder(config.encoding);
 
 		this._onCsvData = function(results)
 		{
@@ -918,13 +947,17 @@ License: MIT
 
 		this._addToParseQueue = function(chunk, callback)
 		{
+			var text = decode(chunk);
+			if (!text && !writeStreamHasFinished)
+				return callback();
+
 			// add to queue so that we can indicate
 			// completion via callback
 			// node will automatically pause the incoming stream
 			// when too many items have been added without their
 			// callback being invoked
 			parseCallbackQueue.push(bindFunction(function() {
-				this.parseChunk(typeof chunk === 'string' ? chunk : chunk.toString(config.encoding));
+				this.parseChunk(text);
 				if (isFunction(callback)) {
 					return callback();
 				}
