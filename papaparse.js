@@ -1038,17 +1038,17 @@ License: MIT
 				_config.newline = this.guessLineEndings(input, quoteChar);
 
 			_delimiterError = false;
+			var delimGuess;
 			if (!_config.delimiter)
 			{
-				var delimGuess = guessDelimiter(input, _config.newline, _config.skipEmptyLines, _config.comments, _config.delimitersToGuess);
+				delimGuess = guessDelimiter(input, _config.newline, _config.skipEmptyLines, _config.comments, _config.delimitersToGuess, ignoreLastRow);
 				if (delimGuess.successful)
 					_config.delimiter = delimGuess.bestDelimiter;
-				else
+				else if (!delimGuess.pending)
 				{
 					_delimiterError = true;	// add error after parsing (otherwise it would be overwritten)
 					_config.delimiter = Papa.DefaultDelimiter;
 				}
-				_results.meta.delimiter = _config.delimiter;
 			}
 			else if(isFunction(_config.delimiter))
 			{
@@ -1057,6 +1057,11 @@ License: MIT
 			}
 
 			var parserConfig = copy(_config);
+			// Consume skipped lines without committing to a delimiter for later chunks.
+			if (delimGuess && delimGuess.pending) {
+				parserConfig.delimiter = delimGuess.pending;
+				input = input.slice(0, delimGuess.cursor);
+			}
 			// Tell the parser the header instead of reguessing on each chunk
 			parserConfig.header = needsHeaderRow();
 			if (_config.preview && _config.header)
@@ -1286,8 +1291,12 @@ License: MIT
 			return _results;
 		}
 
-		function guessDelimiter(input, newline, skipEmptyLines, comments, delimitersToGuess) {
+		function guessDelimiter(input, newline, skipEmptyLines, comments, delimitersToGuess, ignoreLastRow) {
 			var bestDelim, bestDelta, fieldCountPrevRow, maxFieldCount;
+
+			// A trailing CR after a closing quote may be half of a CRLF.
+			if (ignoreLastRow && newline === '\r\n' && input.slice(-1) === '\r')
+				input = input.slice(0, -1);
 
 			delimitersToGuess = delimitersToGuess || [',', '\t', '|', ';', Papa.RECORD_SEP, Papa.UNIT_SEP];
 
@@ -1301,7 +1310,7 @@ License: MIT
 					delimiter: delim,
 					newline: newline,
 					preview: 10
-				}).parse(input);
+				}).parse(input, 0, ignoreLastRow);
 
 				for (var j = 0; j < preview.data.length; j++) {
 					if (skipEmptyLines && testEmptyLine(preview.data[j])) {
@@ -1320,6 +1329,10 @@ License: MIT
 						fieldCountPrevRow = fieldCount;
 					}
 				}
+
+				// This candidate may still be inside a quoted first record.
+				if (ignoreLastRow && !preview.errors.length && preview.data.length === emptyLinesCount)
+					return { pending: delim, cursor: preview.meta.cursor };
 
 				if (preview.data.length > 0)
 					avgFieldCount /= (preview.data.length - emptyLinesCount);
