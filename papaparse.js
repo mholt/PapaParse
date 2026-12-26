@@ -514,9 +514,10 @@ License: MIT
 				this._completeResults.meta = results.meta;
 			}
 
-			if (!this._completed && finishedIncludingPreview && isFunction(this._config.complete) && (!results || !results.meta.aborted)) {
-				this._config.complete(this._completeResults, this._input);
+			if (!this._completed && finishedIncludingPreview && (!results || !results.meta.aborted)) {
 				this._completed = true;
+				if (isFunction(this._config.complete))
+					this._config.complete(this._completeResults, this._input);
 			}
 
 			if (!finishedIncludingPreview && (!results || !results.meta.paused))
@@ -990,6 +991,7 @@ License: MIT
 		var _parser;			// The core parser being used
 		var _paused = false;	// Whether we are paused or not
 		var _aborted = false;	// Whether the parser has aborted or not
+		var _resumeTimer = null;	// Pending timer waiting for streamer halt before resuming
 		var _delimiterError;	// Temporary state between delimiter detection and processing results
 		var _fields = [];		// Fields are from the header row of the input, if there is one
 		var _results = {		// The last results returned from the parser
@@ -1074,8 +1076,21 @@ License: MIT
 			return _paused;
 		};
 
+		function clearResumeTimer()
+		{
+			if (_resumeTimer !== null)
+			{
+				clearTimeout(_resumeTimer);
+				_resumeTimer = null;
+			}
+		}
+
 		this.pause = function()
 		{
+			clearResumeTimer();
+			if (_paused || _aborted || (self.streamer && self.streamer._completed))
+				return;
+
 			_paused = true;
 			_parser.abort();
 
@@ -1086,13 +1101,20 @@ License: MIT
 
 		this.resume = function()
 		{
-			if(self.streamer._halted) {
+			if (!_paused || _aborted || (self.streamer && self.streamer._completed))
+				return;
+
+			if (self.streamer._halted) {
+				clearResumeTimer();
 				_paused = false;
 				self.streamer.parseChunk(_input, true);
-			} else {
+			} else if (_resumeTimer === null) {
 				// Bugfix: #636 In case the processing hasn't halted yet
 				// wait for it to halt in order to resume
-				setTimeout(self.resume, 3);
+				_resumeTimer = setTimeout(function() {
+					_resumeTimer = null;
+					self.resume();
+				}, 3);
 			}
 		};
 
@@ -1103,12 +1125,17 @@ License: MIT
 
 		this.abort = function()
 		{
+			if (_aborted || (self.streamer && self.streamer._completed))
+				return;
+
+			clearResumeTimer();
 			_aborted = true;
+			_paused = false;
 			_parser.abort();
 			_results.meta.aborted = true;
+			_input = '';
 			if (isFunction(_config.complete))
 				_config.complete(_results);
-			_input = '';
 		};
 
 		this.guessLineEndings = function(input, quoteChar)

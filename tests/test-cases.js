@@ -3087,6 +3087,379 @@ describe('Pause and resume cursors', function() {
 	});
 });
 
+describe('Pause, resume, and abort lifecycle', function() {
+	var timerScope = typeof window !== 'undefined' ? window : global;
+
+	it('does not drop rows when pause() is called more than once in step mode', function(done) {
+		var rows = [];
+		Papa.parse('a,b\n1,2\n3,4\n5,6\n7,8', {
+			step: function(results, parser) {
+				rows.push(results.data);
+				if (rows.length === 2) {
+					parser.pause();
+					parser.pause();
+					assert.isTrue(parser.paused());
+					setTimeout(function() {
+						parser.resume();
+					}, 10);
+				}
+			},
+			complete: function() {
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2'], ['3', '4'], ['5', '6'], ['7', '8']]);
+				done();
+			}
+		});
+	});
+
+	it('does not corrupt partial lines across chunks when pause() is called repeatedly', function(done) {
+		var rows = [];
+		Papa.parse('a,b\n1,2\n3,4\n5,6', {
+			chunkSize: 10,
+			step: function(results, parser) {
+				rows.push(results.data);
+				if (rows.length === 2) {
+					parser.pause();
+					parser.pause();
+					setTimeout(function() {
+						parser.resume();
+					}, 10);
+				}
+			},
+			complete: function() {
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2'], ['3', '4'], ['5', '6']]);
+				done();
+			}
+		});
+	});
+
+	it('ignores resume() when not paused without scheduling polling timers', function() {
+		var origSetTimeout = timerScope.setTimeout;
+		var origClearTimeout = timerScope.clearTimeout;
+		var scheduled = [];
+		timerScope.setTimeout = function(fn, delay) {
+			var id = origSetTimeout.call(timerScope, fn, delay);
+			scheduled.push(id);
+			return id;
+		};
+
+		var rows = [];
+		var savedParser = null;
+		try {
+			Papa.parse('a,b\n1,2\n3,4', {
+				step: function(results, parser) {
+					savedParser = parser;
+					rows.push(results.data);
+					parser.resume();
+				}
+			});
+			savedParser.resume();
+			assert.strictEqual(scheduled.length, 0);
+			assert.deepEqual(rows, [['a', 'b'], ['1', '2'], ['3', '4']]);
+		} finally {
+			for (var i = 0; i < scheduled.length; i++) {
+				origClearTimeout.call(timerScope, scheduled[i]);
+			}
+			timerScope.setTimeout = origSetTimeout;
+		}
+	});
+
+	it('deduplicates repeated same-tick resume() calls without leaking timers', function(done) {
+		var origSetTimeout = timerScope.setTimeout;
+		var origClearTimeout = timerScope.clearTimeout;
+		var scheduled = [];
+		timerScope.setTimeout = function(fn, delay) {
+			var id = origSetTimeout.call(timerScope, fn, delay);
+			scheduled.push(id);
+			return id;
+		};
+
+		var rows = [];
+		var savedParser = null;
+		try {
+			Papa.parse('a,b\n1,2\n3,4', {
+				step: function(results, parser) {
+					rows.push(results.data);
+					if (rows.length === 1) {
+						savedParser = parser;
+						parser.pause();
+						parser.resume();
+						parser.resume();
+					} else if (rows.length === 2) {
+						parser.pause();
+					}
+				}
+			});
+		} finally {
+			timerScope.setTimeout = origSetTimeout;
+		}
+
+		try {
+			assert.strictEqual(scheduled.length, 1);
+		} catch (err) {
+			for (var i = 0; i < scheduled.length; i++) {
+				origClearTimeout.call(timerScope, scheduled[i]);
+			}
+			done(err);
+			return;
+		}
+
+		setTimeout(function() {
+			try {
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2']]);
+				assert.isTrue(savedParser.paused());
+				savedParser.resume();
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2'], ['3', '4']]);
+				done();
+			} catch (err) {
+				done(err);
+			}
+		}, 30);
+	});
+
+	it('cancels a pending resume() when pause() is called again before halting', function(done) {
+		var rows = [];
+		var savedParser = null;
+		var completed = false;
+		Papa.parse('a,b\n1,2\n3,4', {
+			step: function(results, parser) {
+				rows.push(results.data);
+				if (rows.length === 1) {
+					savedParser = parser;
+					parser.pause();
+					parser.resume();
+					parser.pause();
+				}
+			},
+			complete: function() {
+				completed = true;
+			}
+		});
+
+		setTimeout(function() {
+			try {
+				assert.deepEqual(rows, [['a', 'b']]);
+				assert.isTrue(savedParser.paused());
+				assert.isFalse(completed);
+				savedParser.resume();
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2'], ['3', '4']]);
+				assert.isTrue(completed);
+				done();
+			} catch (err) {
+				done(err);
+			}
+		}, 30);
+	});
+
+	it('cancels a pending resume timer if resumed earlier after halting', function(done) {
+		var rows = [];
+		var savedParser = null;
+		Papa.parse('a,b\n1,2\n3,4', {
+			step: function(results, parser) {
+				rows.push(results.data);
+				if (rows.length === 1) {
+					savedParser = parser;
+					parser.pause();
+					parser.resume();
+					Promise.resolve().then(function() {
+						parser.resume();
+					});
+				} else if (rows.length === 2) {
+					parser.pause();
+				}
+			}
+		});
+
+		setTimeout(function() {
+			try {
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2']]);
+				assert.isTrue(savedParser.paused());
+				savedParser.resume();
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2'], ['3', '4']]);
+				done();
+			} catch (err) {
+				done(err);
+			}
+		}, 30);
+	});
+
+	it('invokes complete() only once when abort() is called multiple times', function() {
+		var completeCalls = 0;
+		var savedParser = null;
+		Papa.parse('a,b\n1,2\n3,4', {
+			step: function(results, parser) {
+				savedParser = parser;
+				parser.abort();
+				parser.abort();
+			},
+			complete: function(results) {
+				completeCalls++;
+				assert.isTrue(results.meta.aborted);
+			}
+		});
+		savedParser.abort();
+		assert.strictEqual(completeCalls, 1);
+		assert.isTrue(savedParser.aborted());
+		assert.isFalse(savedParser.paused());
+	});
+
+	it('clears paused state and ignores pause()/resume() after abort()', function(done) {
+		var rows = [];
+		var completeCalls = 0;
+		var savedParser = null;
+		var parseCallsAfterAbort = 0;
+		var origParseChunk = null;
+		Papa.parse('a,b\n1,2\n3,4', {
+			step: function(results, parser) {
+				rows.push(results.data);
+				savedParser = parser;
+				parser.pause();
+				parser.resume();
+				parser.abort();
+				assert.isTrue(parser.aborted());
+				assert.isFalse(parser.paused());
+
+				origParseChunk = parser.streamer.parseChunk;
+				parser.streamer.parseChunk = function() {
+					parseCallsAfterAbort++;
+					return origParseChunk.apply(this, arguments);
+				};
+
+				parser.pause();
+				assert.isFalse(parser.paused());
+				parser.resume();
+			},
+			complete: function(results) {
+				completeCalls++;
+				assert.isTrue(results.meta.aborted);
+			}
+		});
+
+		setTimeout(function() {
+			try {
+				assert.deepEqual(rows, [['a', 'b']]);
+				assert.strictEqual(completeCalls, 1);
+				assert.strictEqual(parseCallsAfterAbort, 0);
+				assert.isTrue(savedParser.aborted());
+				assert.isFalse(savedParser.paused());
+				savedParser.pause();
+				savedParser.resume();
+				assert.isFalse(savedParser.paused());
+				assert.strictEqual(parseCallsAfterAbort, 0);
+				assert.strictEqual(completeCalls, 1);
+				done();
+			} catch (err) {
+				done(err);
+			}
+		}, 30);
+	});
+
+	it('handles repeated pause() and abort() safely in chunk mode', function(done) {
+		var chunks = [];
+		var completeCalls = 0;
+		var savedParser = null;
+		Papa.parse('a,b\n1,2\n3,4\n5,6', {
+			chunkSize: 8,
+			chunk: function(results, parser) {
+				chunks.push(results.data);
+				savedParser = parser;
+				if (chunks.length === 1) {
+					parser.pause();
+					parser.pause();
+					setTimeout(function() {
+						parser.resume();
+					}, 10);
+				} else {
+					parser.abort();
+					parser.abort();
+				}
+			},
+			complete: function(results) {
+				completeCalls++;
+				assert.isTrue(results.meta.aborted);
+			}
+		});
+
+		setTimeout(function() {
+			try {
+				assert.strictEqual(chunks.length, 2);
+				assert.strictEqual(completeCalls, 1);
+				assert.isTrue(savedParser.aborted());
+				assert.isFalse(savedParser.paused());
+				done();
+			} catch (err) {
+				done(err);
+			}
+		}, 80);
+	});
+
+	it('aborts cleanly while paused asynchronously and ignores later resume()', function(done) {
+		var rows = [];
+		var completeCalls = 0;
+		var savedParser = null;
+		Papa.parse('a,b\n1,2\n3,4', {
+			step: function(results, parser) {
+				rows.push(results.data);
+				if (rows.length === 1) {
+					savedParser = parser;
+					parser.pause();
+					setTimeout(function() {
+						parser.abort();
+						parser.abort();
+						parser.resume();
+					}, 10);
+				}
+			},
+			complete: function(results) {
+				completeCalls++;
+				assert.isTrue(results.meta.aborted);
+			}
+		});
+
+		setTimeout(function() {
+			try {
+				assert.deepEqual(rows, [['a', 'b']]);
+				assert.strictEqual(completeCalls, 1);
+				assert.isTrue(savedParser.aborted());
+				assert.isFalse(savedParser.paused());
+				done();
+			} catch (err) {
+				done(err);
+			}
+		}, 80);
+	});
+
+	it('ignores abort() and pause() during or after normal completion', function() {
+		var completeCalls = 0;
+		var savedParser = null;
+		Papa.parse('a,b\n1,2', {
+			step: function(results, parser) {
+				savedParser = parser;
+			},
+			complete: function() {
+				completeCalls++;
+				savedParser.abort();
+				savedParser.pause();
+			}
+		});
+		savedParser.abort();
+		savedParser.pause();
+		assert.strictEqual(completeCalls, 1);
+		assert.isFalse(savedParser.aborted());
+		assert.isFalse(savedParser.paused());
+
+		var noCompleteParser = null;
+		Papa.parse('a,b\n1,2', {
+			step: function(results, parser) {
+				noCompleteParser = parser;
+			}
+		});
+		noCompleteParser.abort();
+		noCompleteParser.pause();
+		assert.isFalse(noCompleteParser.aborted());
+		assert.isFalse(noCompleteParser.paused());
+	});
+});
+
 describe('Custom Tests', function() {
 	function generateTest(test) {
 		(test.disabled ? it.skip : it)(test.description, function(done) {
