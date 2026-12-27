@@ -953,6 +953,16 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "First delimiter follows a quoted field spanning more than ten lines",
+		input: '"' + 'a\n'.repeat(12) + 'b"::c\nd::e',
+		config: { delimitersToGuess: ['|', '::'] },
+		expected: {
+			data: [['a\n'.repeat(12) + 'b', 'c'], ['d', 'e']],
+			errors: [],
+			meta: { delimiter: '::', linebreak: '\n', aborted: false, truncated: false, cursor: 35, renamedHeaders: null }
+		}
+	},
+	{
 		description: "Empty string in delimitersToGuess",
 		input: 'a,"b",c\nd,e,f',
 		config: { delimitersToGuess: [''] },
