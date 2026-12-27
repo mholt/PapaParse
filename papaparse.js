@@ -317,7 +317,7 @@ License: MIT
 			function hasNoValues(row)
 			{
 				return Object.keys(row).length === 0 && !fields.some(function(field, i) {
-					return row[dataKeyedByField ? field : i] !== undefined;
+					return (dataKeyedByField ? field : i) in Object(row);
 				});
 			}
 

@@ -1887,6 +1887,12 @@ function GetterRow(a, b) {
 Object.defineProperty(GetterRow.prototype, 'a', {get: function() { return this._values.a; }});
 Object.defineProperty(GetterRow.prototype, 'b', {get: function() { return this._values.b; }});
 
+// Row with a getter that counts how often it is read
+function CountingRow() {
+	Object.defineProperty(this, '_count', {value: 0, writable: true});
+}
+Object.defineProperty(CountingRow.prototype, 'count', {get: function() { return ++this._count; }});
+
 var UNPARSE_TESTS = [
 	{
 		description: "A simple row",
@@ -2180,6 +2186,13 @@ var UNPARSE_TESTS = [
 		input: [new GetterRow(1, 'x'), {}, new GetterRow(2, 'y')],
 		config: {columns: ['a', 'b'], skipEmptyLines: true},
 		expected: 'a,b\r\n1,x\r\n2,y'
+	},
+	{
+		description: "Column option with a getter that returns another value on each read",
+		notes: "Each getter must be read only once.",
+		input: [new CountingRow(), new CountingRow()],
+		config: {columns: ['count']},
+		expected: 'count\r\n1\r\n1'
 	},
 	{
 		description: "Fields with values that are inherited from a prototype",
