@@ -3106,6 +3106,35 @@ describe('Custom Tests', function() {
 });
 
 (typeof window !== "undefined" ? describe : describe.skip)("Browser Tests", () => {
+	it("passes the original File to complete when parsing in a worker", function(done) {
+		var file = new File(["a,b\n1,2"], "sample.csv");
+		Papa.parse(file, {
+			worker: true,
+			complete: function(results, input) {
+				assert.strictEqual(input, file);
+				assert.deepEqual(results.data, [['a', 'b'], ['1', '2']]);
+				done();
+			}
+		});
+	});
+
+	it("passes the original File to complete when streaming in a worker", function(done) {
+		var file = new File(["a,b\n1,2"], "sample.csv");
+		var rows = [];
+		Papa.parse(file, {
+			worker: true,
+			chunkSize: 4,
+			step: function(results) {
+				rows.push(results.data);
+			},
+			complete: function(results, input) {
+				assert.strictEqual(input, file);
+				assert.deepEqual(rows, [['a', 'b'], ['1', '2']]);
+				done();
+			}
+		});
+	});
+
 	it("When parsing synchronously inside a web-worker not owned by PapaParse we should not invoke postMessage", async() => {
 		// Arrange
 		const papaParseScriptPath = new URL("../papaparse.js", window.document.baseURI).href;
