@@ -1730,6 +1730,21 @@ describe('Parse Tests', function() {
 		generateTest(PARSE_TESTS[i]);
 	}
 
+	it('reserves later transformed headers before naming duplicate columns', function() {
+		var calls = [];
+		var result = Papa.parse('Item,item,ITEM_1,Item_2\na,b,c,d', {
+			header: true,
+			transformHeader: function(name, index) {
+				calls.push(index);
+				return name.toLowerCase();
+			}
+		});
+		assert.deepEqual(calls, [0, 1, 2, 3]);
+		assert.deepEqual(result.meta.fields, ['item', 'item_3', 'item_1', 'item_2']);
+		assert.deepEqual(result.meta.renamedHeaders, {item_3: 'item'});
+		assert.deepEqual(result.data, [{item: 'a', item_3: 'b', item_1: 'c', item_2: 'd'}]);
+	});
+
 	// Custom test for Issue 1024 - renamedHeaders regression test
 	it('Issue 1024: renamedHeaders returned for simple duplicate headers (regression test)', function() {
 		var result = Papa.parse('Column,Column\n1-1,1-2\n2-1,2-2\n3-1,3-2', { header: true });

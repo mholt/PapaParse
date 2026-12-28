@@ -1701,18 +1701,20 @@ License: MIT
 				if (config.header && !baseIndex && data.length && !headerParsed)
 				{
 					const result = data[0];
+					// Reserve every transformed name before generating suffixes for duplicates.
+					for (let i = 0; i < result.length; i++) {
+						const header = stripBom(result[i]);
+						result[i] = isFunction(config.transformHeader) ? config.transformHeader(header, i) : header;
+					}
+
 					const headerCount = Object.create(null);
-					const usedHeaders = new Set(result); // To track used headers and avoid duplicates
+					const usedHeaders = new Set(result);
 					let duplicateHeaders = false;
 
 					for (let i = 0; i < result.length; i++) {
-						let header = stripBom(result[i]);
-						if (isFunction(config.transformHeader))
-							header = config.transformHeader(header, i);
-
+						const header = result[i];
 						if (!headerCount[header]) {
 							headerCount[header] = 1;
-							result[i] = header;
 						} else {
 							let newHeader;
 							let suffixCount = headerCount[header];
@@ -1732,8 +1734,6 @@ License: MIT
 							}
 							renamedHeaders[newHeader] = header;
 						}
-
-						usedHeaders.add(header); // Ensure the original header is marked as used
 					}
 					if (duplicateHeaders) {
 						console.warn('Duplicate headers found and renamed.');
