@@ -5,6 +5,7 @@ var Papa = require("../papaparse.js");
 var fs = require('fs');
 var assert = require('assert');
 var vm = require('vm');
+var papaSource = fs.readFileSync(require.resolve('../papaparse.js'), 'utf8');
 var longSampleRawCsv = fs.readFileSync(__dirname + '/long-sample.csv', 'utf8');
 var utf8BomSampleRawCsv = fs.readFileSync(__dirname + '/utf-8-bom-sample.csv', 'utf8');
 
@@ -250,6 +251,29 @@ describe('PapaParse', function() {
 				done();
 			}
 		});
+	});
+
+	it('terminates the worker if the initial postMessage throws', function() {
+		var terminated = 0;
+		var sandbox = {
+			self: {
+				Worker: function() {
+					this.postMessage = global.structuredClone;
+					this.terminate = function() { terminated++; };
+				}
+			}
+		};
+		vm.runInNewContext(papaSource, sandbox);
+		sandbox.Papa.BLOB_URL = 'blob:test';
+
+		assert.throws(function() {
+			sandbox.Papa.parse('a,b', {
+				worker: true,
+				transform: function(value) { return value; },
+				complete: function() { assert.fail('Parsing never started'); }
+			});
+		}, { name: 'DataCloneError' });
+		assert.strictEqual(terminated, 1);
 	});
 
 	it('handles errors in beforeFirstChunk', function(done) {
