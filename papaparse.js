@@ -1497,7 +1497,7 @@ License: MIT
 									code: 'MissingQuotes',
 									message: 'Quoted field unterminated',
 									row: data.length,	// row has yet to be inserted
-									index: cursor
+									index: cursor + (baseIndex || 0)
 								});
 							}
 							return finish();
@@ -1584,7 +1584,7 @@ License: MIT
 							code: 'InvalidQuotes',
 							message: 'Trailing quote on quoted field is malformed',
 							row: data.length,	// row has yet to be inserted
-							index: cursor
+							index: cursor + (baseIndex || 0)
 						});
 
 						quoteSearch++;

@@ -98,6 +98,20 @@ describe('PapaParse', function() {
 		});
 	});
 
+	it('reports quote error indexes relative to the whole stream', function(done) {
+		var chunks = ['id,name\n1,"Jo', '"hn"\n2,"Lin'];
+		var csv = chunks.join('');
+		Papa.parse(require('stream').Readable.from(chunks), {
+			delimiter: ',',
+			complete: function(results) {
+				assert.strictEqual(results.errors[0].index, csv.indexOf('Jo'));
+				assert.strictEqual(results.errors[1].index, csv.indexOf('Lin'));
+				done();
+			},
+			error: done
+		});
+	});
+
 	it('reports the correct row number on FieldMismatch errors', function(done) {
 		Papa.parse(fs.createReadStream(__dirname + '/verylong-sample.csv'), {
 			header: true,
