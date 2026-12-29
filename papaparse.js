@@ -525,15 +525,21 @@ License: MIT
 			return results;
 		};
 
-		this._sendError = function(error)
+		this._sendError = function(error, file)
 		{
 			if (isFunction(this._config.error))
-				this._config.error(error);
+			{
+				if (file)
+					this._config.error(error, file);
+				else
+					this._config.error(error);
+			}
 			else if (IS_PAPA_WORKER && this._config.error)
 			{
 				global.postMessage({
 					workerId: Papa.WORKER_ID,
 					error: error,
+					file: file,
 					finished: false
 				});
 			}
@@ -741,7 +747,7 @@ License: MIT
 
 		this._chunkError = function()
 		{
-			this._sendError(reader.error);
+			this._sendError(reader.error, this._input);
 		};
 
 	}
