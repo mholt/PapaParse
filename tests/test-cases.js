@@ -1458,6 +1458,42 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Line ending detection ignores quotes in comments before the header",
+		input: '# sizes in inches (")\r\nsize,sku\r\n"12",ABC\r\n"13",DEF',
+		config: { comments: '#', header: true, delimiter: ',' },
+		expected: {
+			data: [{size: '12', sku: 'ABC'}, {size: '13', sku: 'DEF'}],
+			errors: [],
+			meta: {
+				linebreak: '\r\n',
+				delimiter: ',',
+				cursor: 51,
+				aborted: false,
+				truncated: false,
+				renamedHeaders: null,
+				fields: ['size', 'sku']
+			}
+		}
+	},
+	{
+		description: "Line ending detection respects literal comment markers outside quoted fields",
+		input: '.* sizes "\r\n"one\n.*two",A\r\n"three",B',
+		config: { comments: '.*', delimiter: ',' },
+		expected: {
+			data: [['one\n.*two', 'A'], ['three', 'B']],
+			errors: []
+		}
+	},
+	{
+		description: "Line ending detection gives opening quotes priority over comment markers",
+		input: '"#a\nb",c\r\nd,e',
+		config: { comments: '"#', delimiter: ',' },
+		expected: {
+			data: [['#a\nb', 'c'], ['d', 'e']],
+			errors: []
+		}
+	},
+	{
 		description: "Carriage return in header inside quotes, with line feed endings",
 		input: '"a\r\na","b"\n"c","d"\n"e","f"\n"g","h"\n"i","j"',
 		config: {},
