@@ -3061,6 +3061,30 @@ var CUSTOM_TESTS = [
 	},
 ];
 
+describe('Chunk cursors with comments', function() {
+	[true, false].forEach(function(fastMode) {
+		it('advances past comments and renames duplicate headers with fastMode=' + fastMode, function() {
+			var cursors = [];
+			var rows = [];
+			Papa.parse('#a\r\n#b\r\nx,x\r\n1,2\r\n#tail', {
+				comments: '#',
+				delimiter: ',',
+				newline: '\r\n',
+				fastMode: fastMode,
+				chunkSize: 4,
+				header: true,
+				transformHeader: function(name) { return name.toUpperCase(); },
+				chunk: function(results) {
+					cursors.push(results.meta.cursor);
+					rows = rows.concat(results.data);
+				}
+			});
+			assert.deepEqual(rows, [{X: '1', X_1: '2'}]);
+			assert.deepEqual(cursors, [4, 8, 8, 13, 18, 23]);
+		});
+	});
+});
+
 describe('Pause and resume cursors', function() {
 	it('preserves absolute step cursors after resuming', function(done) {
 		var cursors = [];
