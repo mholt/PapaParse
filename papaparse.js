@@ -1839,10 +1839,14 @@ License: MIT
 
 	function completeWorker(workerId, results) {
 		var worker = workers[workerId];
-		if (isFunction(worker.userComplete))
-			worker.userComplete(results);
-		worker.terminate();
-		delete workers[workerId];
+		try {
+			if (isFunction(worker.userComplete))
+				worker.userComplete(results);
+		}
+		finally {
+			worker.terminate();
+			delete workers[workerId];
+		}
 	}
 
 	function notImplemented() {

@@ -3152,4 +3152,27 @@ describe('Custom Tests', function() {
 		assert.equal("ParseExecutedSuccessfully", webWorkerMessage.type);
 		assert.equal(3, webWorkerMessage.results.data.length);
 	});
+
+	it("Terminates the worker even if the complete callback throws", () => {
+		const OriginalWorker = window.Worker;
+		const error = new Error("complete failed");
+		let terminated = false;
+		const worker = {
+			postMessage() {},
+			terminate() { terminated = true; }
+		};
+		try {
+			window.Worker = function() { return worker; };
+			Papa.parse("a,b", {
+				worker: true,
+				complete() { throw error; }
+			});
+		} finally {
+			window.Worker = OriginalWorker;
+		}
+
+		const message = {data: {workerId: worker.id, finished: true}};
+		assert.throws(() => worker.onmessage(message), error);
+		assert.isTrue(terminated);
+	});
 });
