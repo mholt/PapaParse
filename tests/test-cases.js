@@ -1882,6 +1882,65 @@ describe('Parse Async Tests', function() {
 // Tests for Papa.unparse() function (JSON to CSV)
 var UNPARSE_TESTS = [
 	{
+		description: "Transform distinguishes null, missing fields, and empty strings without changing headers",
+		input: [{a: null, b: ''}, {a: 0}, {b: false}],
+		config: {
+			transform: function(value, field) {
+				if (value === undefined)
+					return field + ' missing';
+				return value === null ? 'NULL' : field + '=' + value;
+			}
+		},
+		expected: 'a,b\r\nNULL,b=\r\na=0,b missing\r\na missing,b=false'
+	},
+	{
+		description: "Transform uses array indexes and runs before quoting and formula escaping",
+		input: {fields: ['name', 'code'], data: [['A', 1]]},
+		config: {
+			escapeFormulae: true,
+			transform: function(value, column) {
+				return column === 0 ? value + ', "B"' : '=' + value;
+			}
+		},
+		expected: 'name,code\r\n"A, ""B""","\'=1"'
+	},
+	{
+		description: "Transform separates missing cells even in an empty object with explicit columns",
+		input: [{}, {b: 'end'}],
+		config: {
+			columns: ['a', 'b'],
+			header: false,
+			transform: function(value) {
+				return value === undefined ? 'NULL' : value;
+			}
+		},
+		expected: 'NULL,NULL\r\nNULL,end'
+	},
+	{
+		description: "Skip empty rows before transforming missing cells",
+		input: [{}, {b: 'end'}],
+		config: {
+			columns: ['a', 'b'],
+			skipEmptyLines: true,
+			transform: function(value) {
+				return value === undefined ? 'NULL' : value;
+			}
+		},
+		expected: 'a,b\r\nNULL,end'
+	},
+	{
+		description: "Transform keeps non-enumerable columns when skipping empty rows",
+		input: [Object.defineProperty({}, 'id', {value: 7})],
+		config: {
+			columns: ['id'],
+			skipEmptyLines: true,
+			transform: function(value) {
+				return 'item-' + value;
+			}
+		},
+		expected: 'id\r\nitem-7'
+	},
+	{
 		description: "A simple row",
 		notes: "Comma should be default delimiter",
 		input: [['A', 'b', 'c']],
