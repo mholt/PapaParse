@@ -204,6 +204,9 @@ License: MIT
 		/** the columns (keys) we expect when we unparse objects */
 		var _columns = null;
 
+		/** optional transformation of data cells before CSV escaping */
+		var _transform = null;
+
 		/** whether to prevent outputting cells that can be parsed as formulae by spreadsheet software (Excel and LibreOffice) */
 		var _escapeFormulae = false;
 
@@ -282,6 +285,9 @@ License: MIT
 			if (typeof _config.header === 'boolean')
 				_writeHeader = _config.header;
 
+			if (isFunction(_config.transform))
+				_transform = _config.transform;
+
 			if (Array.isArray(_config.columns)) {
 
 				if (_config.columns.length === 0) throw new Error('Option columns is empty');
@@ -333,6 +339,16 @@ License: MIT
 
 				var emptyLine = false;
 				var nullLine = hasHeader ? Object.keys(data[row]).length === 0 : data[row].length === 0;
+				if (_transform && hasHeader && nullLine)
+				{
+					// Non-enumerable fields can still supply data. Greedy mode checks values below.
+					if (skipEmptyLines === true && !fields.some(function(field, index) {
+						return (dataKeyedByField ? field : index) in this;
+					}, data[row]))
+						continue;
+					// A transform can supply values for every missing field.
+					nullLine = false;
+				}
 				if (skipEmptyLines && !hasHeader)
 				{
 					emptyLine = skipEmptyLines === 'greedy' ? data[row].join('').trim() === '' : data[row].length === 1 && (data[row][0] === null || data[row][0] === undefined || data[row][0].length === 0);
@@ -352,7 +368,8 @@ License: MIT
 						if (col > 0 && !nullLine)
 							csv += _delimiter;
 						var colIdx = hasHeader && dataKeyedByField ? fields[col] : col;
-						csv += safe(data[row][colIdx], col);
+						var value = data[row][colIdx];
+						csv += safe(_transform ? _transform(value, colIdx) : value, col);
 					}
 					if (row < data.length - 1 && (!skipEmptyLines || (maxCol > 0 && !nullLine)))
 					{
