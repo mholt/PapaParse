@@ -295,6 +295,18 @@ License: MIT
 
 			if (_config.escapeFormulae instanceof RegExp) {
 				_escapeFormulae = _config.escapeFormulae;
+			} else if (_config.escapeFormulae
+				&& typeof _config.escapeFormulae === 'object'
+				&& Object.prototype.toString.call(_config.escapeFormulae) === '[object RegExp]'
+				&& typeof _config.escapeFormulae.source === 'string') {
+				// A RegExp from another realm (iframe, vm context) fails the
+				// instanceof check above; rebuild it in this realm so the
+				// formula escaping the caller asked for is not silently dropped.
+				try {
+					_escapeFormulae = new RegExp(_config.escapeFormulae.source, _config.escapeFormulae.flags);
+				} catch (e) {
+					_escapeFormulae = false;
+				}
 			} else if (typeof _config.escapeFormulae === 'boolean' && _config.escapeFormulae) {
 				_escapeFormulae =  /^[=+\-@\t\r].*$/;
 			}
