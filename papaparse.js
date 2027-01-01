@@ -438,6 +438,7 @@ License: MIT
 		this._rowCount = 0;
 		this._start = 0;
 		this._nextChunk = null;
+		this._heldChunk = null;
 		this.isFirstChunk = true;
 		this._completeResults = {
 			data: [],
@@ -448,6 +449,13 @@ License: MIT
 
 		this.parseChunk = function(chunk, isFakeChunk)
 		{
+			// Paused or aborted since the last chunk: don't parse this one, but keep it for resume
+			if (this._handle.paused() || this._handle.aborted()) {
+				this._heldChunk = chunk;
+				this._halted = true;
+				return;
+			}
+
 			// First chunk pre-processing
 			const skipFirstNLines = parseInt(this._config.skipFirstNLines) || 0;
 			if (this.isFirstChunk && skipFirstNLines > 0) {
@@ -1094,7 +1102,12 @@ License: MIT
 		{
 			if(self.streamer._halted) {
 				_paused = false;
-				self.streamer.parseChunk(_input, true);
+				var heldChunk = self.streamer._heldChunk;
+				self.streamer._heldChunk = null;
+				if (heldChunk !== null)
+					self.streamer.parseChunk(heldChunk);
+				else
+					self.streamer.parseChunk(_input, true);
 			} else {
 				// Bugfix: #636 In case the processing hasn't halted yet
 				// wait for it to halt in order to resume
