@@ -3,6 +3,7 @@
 var Papa = require("../papaparse.js");
 
 var fs = require('fs');
+var Readable = require('stream').Readable;
 var assert = require('assert');
 var vm = require('vm');
 var longSampleRawCsv = fs.readFileSync(__dirname + '/long-sample.csv', 'utf8');
@@ -40,6 +41,23 @@ function assertLongSampleParsedCorrectly(parsedCsv) {
 }
 
 describe('PapaParse', function() {
+	it('decodes Uint8Array views from a readable stream using the configured encoding', function(done) {
+		var bytes = new Uint8Array(Buffer.from('!city,name\nZürich,Ada?', 'latin1'));
+		var input = Readable.from([bytes.subarray(1, 8), bytes.subarray(8, bytes.length - 1)]);
+
+		Papa.parse(input, {
+			header: true,
+			delimiter: ',',
+			encoding: 'latin1',
+			error: done,
+			complete: function(results) {
+				assert.deepStrictEqual(results.errors, []);
+				assert.deepStrictEqual(results.data, [{ city: 'Zürich', name: 'Ada' }]);
+				done();
+			}
+		});
+	});
+
 	it('synchronously parsed CSV should be correctly parsed', function() {
 		assertLongSampleParsedCorrectly(Papa.parse(longSampleRawCsv));
 	});
