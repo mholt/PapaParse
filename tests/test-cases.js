@@ -3214,4 +3214,30 @@ describe('Custom Tests', function() {
 		assert.equal(calls, 1);
 		assert.equal(worker.terminations, 1);
 	});
+
+	it("Stops stepping when a saved handle retries abort in a later chunk", async () => {
+		const rows = [];
+		let saved;
+		const result = await new Promise(resolve => {
+			Papa.parse("1,x\n2,y\n3,z\n4,w", {
+				worker: true,
+				chunkSize: 8,
+				step(row, handle) {
+					rows.push(row.data[0]);
+					if (!saved)
+						saved = handle;
+					if (rows.length === 3) {
+						try {
+							saved.abort();
+						} finally {
+							saved.abort();
+						}
+					}
+				},
+				complete: resolve
+			});
+		});
+		assert.isTrue(result.meta.aborted);
+		assert.deepEqual(rows, ["1", "2", "3"]);
+	});
 });
