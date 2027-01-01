@@ -1839,13 +1839,16 @@ License: MIT
 
 	function completeWorker(workerId, results) {
 		var worker = workers[workerId];
+		if (!worker)
+			return;
+		// A saved abort handle can call completeWorker again from userComplete.
+		delete workers[workerId];
 		try {
 			if (isFunction(worker.userComplete))
 				worker.userComplete(results);
 		}
 		finally {
 			worker.terminate();
-			delete workers[workerId];
 		}
 	}
 

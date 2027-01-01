@@ -3153,26 +3153,65 @@ describe('Custom Tests', function() {
 		assert.equal(3, webWorkerMessage.results.data.length);
 	});
 
-	it("Terminates the worker even if the complete callback throws", () => {
+	function startWorker(config) {
 		const OriginalWorker = window.Worker;
-		const error = new Error("complete failed");
-		let terminated = false;
 		const worker = {
+			terminations: 0,
 			postMessage() {},
-			terminate() { terminated = true; }
+			terminate() { this.terminations++; },
+			finish() {
+				this.onmessage({data: {workerId: this.id, results: {data: [["a", "b"]]}, finished: true}});
+			}
 		};
 		try {
 			window.Worker = function() { return worker; };
-			Papa.parse("a,b", {
-				worker: true,
-				complete() { throw error; }
-			});
+			Papa.parse("a,b", Object.assign({worker: true}, config));
 		} finally {
 			window.Worker = OriginalWorker;
 		}
+		return worker;
+	}
 
-		const message = {data: {workerId: worker.id, finished: true}};
-		assert.throws(() => worker.onmessage(message), error);
-		assert.isTrue(terminated);
+	it("Terminates the worker even if the complete callback throws", () => {
+		const error = new Error("complete failed");
+		const worker = startWorker({complete() { throw error; }});
+		assert.throws(() => worker.finish(), error);
+		assert.equal(worker.terminations, 1);
+	});
+
+	it("Preserves the completion error when cleanup retries abort", () => {
+		const error = new Error("complete failed");
+		let calls = 0;
+		const worker = startWorker({
+			step(row, parser) {
+				try {
+					parser.abort();
+				} finally {
+					parser.abort();
+				}
+			},
+			complete() {
+				if (++calls === 1)
+					throw error;
+			}
+		});
+		assert.throws(() => worker.finish(), error);
+		assert.equal(calls, 1);
+		assert.equal(worker.terminations, 1);
+	});
+
+	it("Ignores saved abort handles during and after worker completion", () => {
+		let parser, calls = 0;
+		const worker = startWorker({
+			chunk(results, handle) { parser = handle; },
+			complete() {
+				if (++calls === 1)
+					parser.abort();
+			}
+		});
+		worker.finish();
+		parser.abort();
+		assert.equal(calls, 1);
+		assert.equal(worker.terminations, 1);
 	});
 });
