@@ -543,6 +543,7 @@ License: MIT
 		{
 			// Deep-copy the config so we can edit it
 			var configCopy = copy(config);
+			configCopy.downloadRequestBody = config.downloadRequestBody;	// FormData, Blob etc. don't survive copy()
 			configCopy.chunkSize = parseInt(configCopy.chunkSize);	// parseInt VERY important so we don't concatenate strings!
 			if (!config.step && !config.chunk)
 				configCopy.chunkSize = null;  // disable Range header if not streaming; bad values break IIS - see issue #196

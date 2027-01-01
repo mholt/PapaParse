@@ -3087,6 +3087,40 @@ describe('Pause and resume cursors', function() {
 	});
 });
 
+describe('downloadRequestBody', function() {
+	var globalObject = typeof window !== 'undefined' ? window : global;
+	var originalXHR = globalObject.XMLHttpRequest;
+	var sentBody;
+
+	beforeEach(function() {
+		sentBody = undefined;
+		globalObject.XMLHttpRequest = function() {
+			this.open = function() {};
+			this.setRequestHeader = function() {};
+			this.send = function(body) { sentBody = body; };
+		};
+	});
+
+	afterEach(function() {
+		if (originalXHR)
+			globalObject.XMLHttpRequest = originalXHR;
+		else
+			delete globalObject.XMLHttpRequest;
+	});
+
+	var form = new FormData();
+	form.append('id', '1');
+
+	it('sends a FormData body unchanged', function() {
+		Papa.parse('/data', {
+			download: true,
+			downloadRequestBody: form,
+			complete: function() {}
+		});
+		assert.strictEqual(sentBody, form);
+	});
+});
+
 describe('Custom Tests', function() {
 	function generateTest(test) {
 		(test.disabled ? it.skip : it)(test.description, function(done) {
