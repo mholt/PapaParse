@@ -335,4 +335,20 @@ describe('PapaParse', function() {
 			''
 		].join('\r\n'));
 	});
+
+	it('honors a cross-realm RegExp passed as escapeFormulae', function() {
+		var crossRealmRegExp = vm.runInNewContext('/^=/');
+		var spoofedRegExp = {};
+		spoofedRegExp[Symbol.toStringTag] = 'RegExp';
+
+		assert.strictEqual(
+			Papa.unparse([['=1+1'], ['safe']], { escapeFormulae: crossRealmRegExp }),
+			'"\'=1+1"\r\nsafe'
+		);
+		// a spoofed tag without a pattern must not escape (or crash on) every cell
+		assert.strictEqual(
+			Papa.unparse([['=1+1'], ['safe']], { escapeFormulae: spoofedRegExp }),
+			'=1+1\r\nsafe'
+		);
+	});
 });
