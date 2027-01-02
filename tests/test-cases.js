@@ -1804,6 +1804,20 @@ var PARSE_ASYNC_TESTS = [
 		}
 	},
 	{
+		description: "Download a relative URL in a worker",
+		input: "sample.csv",
+		config: {
+			worker: true,
+			download: true,
+			header: true
+		},
+		disabled: !XHR_ENABLED || !Papa.WORKERS_SUPPORTED,
+		expected: {
+			data: [{A: 'X', B: 'Y', C: 'Z'}],
+			errors: []
+		}
+	},
+	{
 		description: "Simple file",
 		disabled: !FILES_ENABLED,
 		input: FILES_ENABLED ? new File(["A,B,C\nX,Y,Z"], "sample.csv") : false,
