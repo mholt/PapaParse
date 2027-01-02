@@ -993,6 +993,15 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Dynamic typing applies to columns named after inherited object properties",
+		input: 'constructor,toString,valueOf,A\r\n1,2.2,true,3',
+		config: { header: true, dynamicTyping: true },
+		expected: {
+			data: [{"constructor": 1, "toString": 2.2, "valueOf": true, "A": 3}],
+			errors: []
+		}
+	},
+	{
 		description: "Dynamic typing applies to specific columns",
 		input: 'A,B,C\r\n1,2.2,1e3\r\n-4,-4.5,-4e-5',
 		config: { header: true, dynamicTyping: { A: true, C: true } },
