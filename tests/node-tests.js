@@ -438,6 +438,67 @@ describe('PapaParse', function() {
 		stream.end();
 	});
 
+	it('cleans up stream listeners when return is called before first row', async function() {
+		var parsed = 0;
+		var stream = new PassThrough();
+		var iterator = Papa.parse(stream, {
+			asyncIteration: true,
+			transform: function(value) {
+				parsed++;
+				return value;
+			}
+		})[Symbol.asyncIterator]();
+
+		var pending = iterator.next();
+		assert.strictEqual(stream.listenerCount('data'), 1);
+
+		var closed = await iterator.return();
+		assert.deepEqual(closed, { value: undefined, done: true });
+		assert.deepEqual(await pending, { value: undefined, done: true });
+		assert.strictEqual(stream.listenerCount('data'), 0);
+		assert.strictEqual(stream.listenerCount('end'), 0);
+		assert.strictEqual(stream.listenerCount('error'), 0);
+
+		stream.write('a,b\n1,2\n');
+		await new Promise(function(resolve) { setImmediate(resolve); });
+		assert.strictEqual(parsed, 0);
+		assert.strictEqual(stream.listenerCount('data'), 0);
+		stream.end();
+	});
+
+	it('cleans up stream listeners when return is called while waiting between chunks', async function() {
+		var seen = [];
+		var stream = new PassThrough();
+		var iterator = Papa.parse(stream, {
+			asyncIteration: true,
+			transform: function(value) {
+				seen.push(value);
+				return value;
+			}
+		})[Symbol.asyncIterator]();
+
+		var p1 = iterator.next();
+		stream.write('a,b\n');
+		assert.deepEqual(await p1, { value: ['a', 'b'], done: false });
+		assert.deepEqual(seen, ['a', 'b']);
+
+		var p2 = iterator.next();
+		var closed = await iterator.return();
+		assert.deepEqual(closed, { value: undefined, done: true });
+		assert.deepEqual(await p2, { value: undefined, done: true });
+		assert.strictEqual(stream.listenerCount('data'), 0);
+		assert.strictEqual(stream.listenerCount('end'), 0);
+		assert.strictEqual(stream.listenerCount('error'), 0);
+
+		stream.write('1,2\n3,4\n');
+		await new Promise(function(resolve) { setImmediate(resolve); });
+		assert.deepEqual(seen, ['a', 'b']);
+		assert.strictEqual(stream.listenerCount('data'), 0);
+		assert.strictEqual(stream.listenerCount('end'), 0);
+		assert.strictEqual(stream.listenerCount('error'), 0);
+		stream.end();
+	});
+
 	it('handles concurrent next calls cleanly', async function() {
 		var stream = new PassThrough();
 		var iterator = Papa.parse(stream, { asyncIteration: true })[Symbol.asyncIterator]();

@@ -131,15 +131,15 @@ License: MIT
 				throw new Error('Config asyncIteration cannot be used with step, chunk, complete, or error callbacks.');
 
 			delete _config.asyncIteration;
-			return createAsyncIterable(_config, function() {
-				return runParse(_input, _config);
+			return createAsyncIterable(_config, function(onCreated) {
+				return runParse(_input, _config, onCreated);
 			});
 		}
 
 		return runParse(_input, _config);
 	}
 
-	function runParse(_input, _config)
+	function runParse(_input, _config, onCreated)
 	{
 		if (_config.worker && Papa.WORKERS_SUPPORTED)
 		{
@@ -155,6 +155,16 @@ License: MIT
 			_config.complete = isFunction(_config.complete);
 			_config.error = isFunction(_config.error);
 			delete _config.worker;	// prevent infinite loop
+
+			if (isFunction(onCreated))
+			{
+				onCreated({
+					abort: function() {
+						if (workers[w.id])
+							completeWorker(w.id, { data: [], errors: [], meta: { aborted: true } });
+					}
+				});
+			}
 
 			w.postMessage({
 				input: _input,
@@ -188,6 +198,9 @@ License: MIT
 		else if ((global.File && _input instanceof File) || _input instanceof Object)	// ...Safari. (see issue #106)
 			streamer = new FileStreamer(_config);
 
+		if (isFunction(onCreated))
+			onCreated(streamer._handle);
+
 		return streamer.stream(_input);
 	}
 
@@ -201,6 +214,7 @@ License: MIT
 		var hasError = false;
 		var failure;
 		var activeHandle = null;
+		var resumeScheduled = false;
 		var flushing = false;
 		var yieldedCount = 0;
 		var previewLimit = parseInt(config.preview) || 0;
@@ -217,13 +231,12 @@ License: MIT
 
 		function resumeIfPaused()
 		{
-			if (closed || finished || hasError || !activeHandle || !activeHandle.paused || !activeHandle.paused())
+			if (closed || finished || hasError || resumeScheduled || !activeHandle || !activeHandle.paused || !activeHandle.paused())
 				return;
-			var handle = activeHandle;
-			activeHandle = null;
+			resumeScheduled = true;
 			try
 			{
-				handle.resume();
+				activeHandle.resume();
 			}
 			catch (err)
 			{
@@ -274,15 +287,23 @@ License: MIT
 		{
 			if (closed || finished)
 				return;
+			resumeScheduled = false;
 			hasError = true;
 			failure = err;
+			var handle = activeHandle;
+			activeHandle = null;
+			abortActive(handle);
 			flush();
 		}
 
 		config.step = function(results, parser)
 		{
+			resumeScheduled = false;
 			if (closed || finished || hasError)
+			{
+				abortActive(parser || activeHandle);
 				return;
+			}
 			yieldedCount++;
 			queue.push(results.data);
 			if (previewLimit > 0 && yieldedCount >= previewLimit)
@@ -304,6 +325,7 @@ License: MIT
 		{
 			if (closed || finished)
 				return;
+			resumeScheduled = false;
 			finished = true;
 			activeHandle = null;
 			flush();
@@ -328,7 +350,10 @@ License: MIT
 							started = true;
 							try
 							{
-								startParse();
+								startParse(function(handle) {
+									if (handle)
+										activeHandle = handle;
+								});
 							}
 							catch (err)
 							{
@@ -345,6 +370,7 @@ License: MIT
 				{
 					closed = true;
 					finished = true;
+					resumeScheduled = false;
 					queue = [];
 					hasError = false;
 					failure = undefined;
@@ -1299,7 +1325,8 @@ License: MIT
 		this.abort = function()
 		{
 			_aborted = true;
-			_parser.abort();
+			if (_parser)
+				_parser.abort();
 			_results.meta.aborted = true;
 			if (isFunction(_config.complete))
 				_config.complete(_results);
@@ -2034,6 +2061,8 @@ License: MIT
 
 	function completeWorker(workerId, results) {
 		var worker = workers[workerId];
+		if (!worker)
+			return;
 		if (isFunction(worker.userComplete))
 			worker.userComplete(results);
 		worker.terminate();
