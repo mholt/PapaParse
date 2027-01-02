@@ -3181,6 +3181,78 @@ describe('downloadRequestBody', function() {
 	});
 });
 
+describe('Pause and abort between chunks', function() {
+	// Hands out the chunks one by one, like a file or a download does
+	function createStreamer(chunks, config) {
+		var streamer = new Papa.StringStreamer(config);
+		streamer._nextChunk = function() {};
+		streamer.load = function() {
+			var chunk = chunks.shift();
+			this._finished = chunks.length === 0;
+			this.parseChunk(chunk);
+		};
+		return streamer;
+	}
+
+	it('step gets every row once when paused between chunks', function() {
+		var rows = [], parser, completed = 0;
+		var streamer = createStreamer(['a,1\nb,2\nc', ',3\nd,4\ne', ',5'], {
+			step: function(results, handle) {
+				parser = handle;
+				rows.push(results.data);
+			},
+			complete: function() { completed++; }
+		});
+		streamer.load();
+		parser.pause();
+		streamer.load();
+		assert.deepEqual(rows, [['a', '1'], ['b', '2']]);
+		parser.resume();
+		assert.deepEqual(rows, [['a', '1'], ['b', '2'], ['c', '3'], ['d', '4']]);
+		parser.pause();
+		streamer.load();
+		assert.strictEqual(completed, 0);
+		parser.resume();
+		assert.deepEqual(rows, [['a', '1'], ['b', '2'], ['c', '3'], ['d', '4'], ['e', '5']]);
+		assert.strictEqual(completed, 1);
+	});
+
+	it('chunk gets every row once when paused between chunks', function() {
+		var rows = [], parser, completed = 0;
+		var streamer = createStreamer(['a,1\nb,2\nc', ',3\nd,4\ne', ',5'], {
+			chunk: function(results, handle) {
+				parser = handle;
+				rows = rows.concat(results.data);
+			},
+			complete: function() { completed++; }
+		});
+		streamer.load();
+		parser.pause();
+		streamer.load();
+		assert.deepEqual(rows, [['a', '1'], ['b', '2']]);
+		parser.resume();
+		streamer.load();
+		assert.deepEqual(rows, [['a', '1'], ['b', '2'], ['c', '3'], ['d', '4'], ['e', '5']]);
+		assert.strictEqual(completed, 1);
+	});
+
+	it('step is not called again when aborted between chunks', function() {
+		var rows = [], parser, completed = 0;
+		var streamer = createStreamer(['a,1\nb,2\nc', ',3\nd,4\ne', ',5'], {
+			step: function(results, handle) {
+				parser = handle;
+				rows.push(results.data);
+			},
+			complete: function() { completed++; }
+		});
+		streamer.load();
+		parser.abort();
+		streamer.load();
+		assert.deepEqual(rows, [['a', '1'], ['b', '2']]);
+		assert.strictEqual(completed, 1);
+	});
+});
+
 describe('Custom Tests', function() {
 	function generateTest(test) {
 		(test.disabled ? it.skip : it)(test.description, function(done) {
