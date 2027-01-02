@@ -129,6 +129,9 @@ License: MIT
 			w.userChunk = _config.chunk;
 			w.userComplete = _config.complete;
 			w.userError = _config.error;
+			// Keep the original file on the main thread so complete receives the same object.
+			if (typeof _input !== 'string')
+				w.file = _input;
 
 			_config.step = isFunction(_config.step);
 			_config.chunk = isFunction(_config.chunk);
@@ -1846,7 +1849,12 @@ License: MIT
 	function completeWorker(workerId, results) {
 		var worker = workers[workerId];
 		if (isFunction(worker.userComplete))
-			worker.userComplete(results);
+		{
+			if (worker.file)
+				worker.userComplete(results, worker.file);
+			else
+				worker.userComplete(results);
+		}
 		worker.terminate();
 		delete workers[workerId];
 	}
