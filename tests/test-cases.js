@@ -1466,6 +1466,33 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Null escapeChar defaults to default quoteChar",
+		input: 'a,b,"c""d"',
+		config: { escapeChar: null },
+		expected: {
+			data: [['a', 'b', 'c"d']],
+			errors: []
+		}
+	},
+	{
+		description: "Null escapeChar defaults to custom quoteChar",
+		input: "a,b,'c''d'",
+		config: { quoteChar: "'", escapeChar: null },
+		expected: {
+			data: [['a', 'b', "c'd"]],
+			errors: []
+		}
+	},
+	{
+		description: "Non-string escapeChar defaults to quoteChar",
+		input: 'a,b,"c""d"',
+		config: { escapeChar: false },
+		expected: {
+			data: [['a', 'b', 'c"d']],
+			errors: []
+		}
+	},
+	{
 		description: "Header row with preceding comment",
 		notes: "Must parse correctly headers if they are preceded by comments",
 		input: '#Comment\na,b\nc,d\n',
@@ -2214,6 +2241,24 @@ var UNPARSE_TESTS = [
 		input: [['a', 'x+y']],
 		config: {header: false, quoteChar: '+', escapeChar: '\\'},
 		expected: 'a,+x\\+y+'
+	},
+	{
+		description: "Null escapeChar defaults to default quoteChar",
+		input: [{a: 'foo', b: '"quoted"'}],
+		config: {header: false, escapeChar: null},
+		expected: 'foo,"""quoted"""'
+	},
+	{
+		description: "Null escapeChar defaults to custom quoteChar",
+		input: [['a', 'x+y']],
+		config: {header: false, quoteChar: '+', escapeChar: null},
+		expected: 'a,+x++y+'
+	},
+	{
+		description: "Non-string escapeChar defaults to quoteChar",
+		input: [{a: 'foo', b: '"quoted"'}],
+		config: {header: false, escapeChar: false},
+		expected: 'foo,"""quoted"""'
 	},
 	{
 		description: "Escape formulae",
