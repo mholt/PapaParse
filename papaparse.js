@@ -1120,9 +1120,11 @@ License: MIT
 		this.guessLineEndings = function(input, quoteChar)
 		{
 			input = input.substring(0, 1024 * 1024);	// max length 1 MB
-			// Replace all the text inside quotes
-			var re = new RegExp(escapeRegExp(quoteChar) + '([^]*?)' + escapeRegExp(quoteChar), 'gm');
-			input = input.replace(re, '');
+			// Forced fast mode treats quote characters as ordinary data.
+			if (!_config.fastMode) {
+				var re = new RegExp(escapeRegExp(quoteChar) + '([^]*?)' + escapeRegExp(quoteChar), 'gm');
+				input = input.replace(re, '');
+			}
 
 			var r = input.split('\r');
 
@@ -1306,6 +1308,7 @@ License: MIT
 					comments: comments,
 					delimiter: delim,
 					newline: newline,
+					fastMode: _config.fastMode,
 					preview: 10
 				}).parse(input);
 

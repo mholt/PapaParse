@@ -1426,6 +1426,24 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Forced fast mode treats a literal quote as data when guessing the delimiter",
+		input: 'symbol\tname\n"\tinch\ncm\tcentimeter',
+		config: { fastMode: true },
+		expected: {
+			data: [['symbol', 'name'], ['"', 'inch'], ['cm', 'centimeter']],
+			errors: []
+		}
+	},
+	{
+		description: "Forced fast mode keeps line endings between literal quotes",
+		input: '"\tinch\r\ncm\tcentimeter\r\n"\tsecond',
+		config: { fastMode: true, delimiter: '\t' },
+		expected: {
+			data: [['"', 'inch'], ['cm', 'centimeter'], ['"', 'second']],
+			errors: []
+		}
+	},
+	{
 		description: "Single quote as quote character",
 		notes: "Must parse correctly when single quote is specified as a quote character",
 		input: "a,b,'c,d'",
