@@ -1298,6 +1298,12 @@ License: MIT
 
 			for (var i = 0; i < delimitersToGuess.length; i++) {
 				var delim = delimitersToGuess[i];
+
+				// An absent delimiter can't produce multiple fields. Let Parser handle
+				// invalid delimiters (which fall back to a comma) and comment conflicts.
+				if (delim !== comments && isValidDelimiter(delim) && input.indexOf(delim) === -1)
+					continue;
+
 				var delta = 0, avgFieldCount = 0, emptyLinesCount = 0;
 				fieldCountPrevRow = undefined;
 
@@ -1368,6 +1374,11 @@ License: MIT
 		return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // $& means the whole matched string
 	}
 
+	function isValidDelimiter(delim)
+	{
+		return typeof delim === 'string' && delim !== '' && Papa.BAD_DELIMITERS.indexOf(delim) === -1;
+	}
+
 	/** The core parser implements speedy and correct CSV parsing */
 	function Parser(config)
 	{
@@ -1394,9 +1405,7 @@ License: MIT
 		}
 
 		// Delimiter must be valid
-		if (typeof delim !== 'string'
-			|| delim === ''
-			|| Papa.BAD_DELIMITERS.indexOf(delim) > -1)
+		if (!isValidDelimiter(delim))
 			delim = ',';
 
 		// Comment character must be valid
