@@ -237,6 +237,8 @@ License: MIT
 			try
 			{
 				activeHandle.resume();
+				if (!closed && !finished && !hasError && activeHandle && activeHandle.paused && !activeHandle.paused() && activeHandle.streamer && isFunction(activeHandle.streamer.resume))
+					activeHandle.streamer.resume();
 			}
 			catch (err)
 			{
@@ -263,7 +265,10 @@ License: MIT
 						hasError = false;
 						failure = undefined;
 						finished = true;
-						waiters.shift().reject(err);
+						var failedWaiters = waiters;
+						waiters = [];
+						for (var i = 0; i < failedWaiters.length; i++)
+							failedWaiters[i].reject(err);
 					}
 					else if (finished || closed)
 					{
@@ -316,7 +321,11 @@ License: MIT
 			{
 				activeHandle = parser;
 				if (parser.pause !== notImplemented && isFunction(parser.pause))
+				{
 					parser.pause();
+					if (parser.streamer && isFunction(parser.streamer.pause))
+						parser.streamer.pause();
+				}
 			}
 			flush();
 		};
@@ -864,6 +873,8 @@ License: MIT
 
 		this._chunkLoaded = function()
 		{
+			if (this._handle && this._handle.aborted())
+				return;
 			if (xhr.readyState !== 4)
 				return;
 
@@ -876,7 +887,29 @@ License: MIT
 			// Use chunckSize as it may be a diference on reponse lentgh due to characters with more than 1 byte
 			this._start += this._config.chunkSize ? this._config.chunkSize : xhr.responseText.length;
 			this._finished = !this._config.chunkSize || this._start >= getFileSize(xhr);
-			this.parseChunk(xhr.responseText);
+			try
+			{
+				this.parseChunk(xhr.responseText);
+			}
+			catch (err)
+			{
+				if (isFunction(this._config.error) || (IS_PAPA_WORKER && this._config.error))
+					this._sendError(err);
+				else
+					throw err;
+			}
+		};
+
+		this._streamCleanUp = function()
+		{
+			if (xhr)
+			{
+				xhr.onload = null;
+				xhr.onerror = null;
+				xhr.ontimeout = null;
+				if (xhr.readyState !== 4 && isFunction(xhr.abort))
+					xhr.abort();
+			}
 		};
 
 		this._chunkError = function(errorMessage)
@@ -954,10 +987,33 @@ License: MIT
 
 		this._chunkLoaded = function(event)
 		{
+			if (this._handle && this._handle.aborted())
+				return;
 			// Very important to increment start each time before handling results
 			this._start += this._config.chunkSize;
 			this._finished = !this._config.chunkSize || this._start >= this._input.size;
-			this.parseChunk(event.target.result);
+			try
+			{
+				this.parseChunk(event.target.result);
+			}
+			catch (err)
+			{
+				if (isFunction(this._config.error) || (IS_PAPA_WORKER && this._config.error))
+					this._sendError(err);
+				else
+					throw err;
+			}
+		};
+
+		this._streamCleanUp = function()
+		{
+			if (reader)
+			{
+				reader.onload = null;
+				reader.onerror = null;
+				if (usingAsyncReader && reader.readyState !== 2 && isFunction(reader.abort))
+					reader.abort();
+			}
 		};
 
 		this._chunkError = function()
@@ -1010,17 +1066,24 @@ License: MIT
 		var queue = [];
 		var parseOnData = true;
 		var streamHasEnded = false;
+		var pausedByStreamer = false;
 
 		this.pause = function()
 		{
-			ChunkStreamer.prototype.pause.apply(this, arguments);
-			this._input.pause();
+			if (this._input && isFunction(this._input.pause))
+			{
+				pausedByStreamer = true;
+				this._input.pause();
+			}
 		};
 
 		this.resume = function()
 		{
-			ChunkStreamer.prototype.resume.apply(this, arguments);
-			this._input.resume();
+			if (pausedByStreamer && this._input && isFunction(this._input.resume))
+			{
+				pausedByStreamer = false;
+				this._input.resume();
+			}
 		};
 
 		this.stream = function(stream)
@@ -1049,6 +1112,8 @@ License: MIT
 			else
 			{
 				parseOnData = true;
+				if (pausedByStreamer && (!this._handle || !this._handle.aborted()))
+					this.resume();
 			}
 		};
 

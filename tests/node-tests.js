@@ -546,6 +546,184 @@ describe('PapaParse', function() {
 		assert.strictEqual(await transformRejected, transformErr);
 	});
 
+	it('rejects all concurrent next calls with the same error', async function() {
+		var streamErr = new Error('concurrent boom');
+		var stream = new PassThrough();
+		var iterator = Papa.parse(stream, { asyncIteration: true })[Symbol.asyncIterator]();
+		var p1 = iterator.next().then(function() { return null; }, function(err) { return err; });
+		var p2 = iterator.next().then(function() { return null; }, function(err) { return err; });
+		var p3 = iterator.next().then(function() { return null; }, function(err) { return err; });
+
+		setImmediate(function() {
+			stream.emit('error', streamErr);
+		});
+		assert.deepEqual(await Promise.all([p1, p2, p3]), [streamErr, streamErr, streamErr]);
+		assert.deepEqual(await iterator.next(), { value: undefined, done: true });
+	});
+
+	it('pauses and resumes Node streams between yielded rows', async function() {
+		var stream = new PassThrough();
+		var iterator = Papa.parse(stream, { asyncIteration: true })[Symbol.asyncIterator]();
+		var firstPromise = iterator.next();
+
+		stream.write('a,b\n1,2\n');
+		assert.deepEqual(await firstPromise, { value: ['a', 'b'], done: false });
+		assert.strictEqual(stream.isPaused(), true);
+
+		assert.deepEqual(await iterator.next(), { value: ['1', '2'], done: false });
+		assert.strictEqual(stream.isPaused(), true);
+
+		var thirdPromise = iterator.next();
+		stream.end('3,4\n');
+		assert.deepEqual(await thirdPromise, { value: ['3', '4'], done: false });
+		assert.deepEqual(await iterator.next(), { value: undefined, done: true });
+	});
+
+	it('rejects on async FileReader onload errors and aborts reader on return', async function() {
+		var origFileReader = global.FileReader;
+		var readers = [];
+
+		function MockFileReader() {
+			this.readyState = 0;
+			this.aborted = false;
+			this.onload = null;
+			this.onerror = null;
+			readers.push(this);
+		}
+		MockFileReader.prototype.readAsText = function(input) {
+			var self = this;
+			this.readyState = 1;
+			setImmediate(function() {
+				if (self.aborted || !self.onload)
+					return;
+				self.readyState = 2;
+				self.onload({ target: { result: input.content } });
+			});
+		};
+		MockFileReader.prototype.abort = function() {
+			this.aborted = true;
+			this.readyState = 2;
+		};
+
+		global.FileReader = MockFileReader;
+		try {
+			var makeFile = function(content) {
+				return {
+					content: content,
+					size: content.length,
+					slice: function(start, end) {
+						return { content: content.slice(start, end) };
+					}
+				};
+			};
+
+			var transformErr = new Error('file transform boom');
+			var seen = 0;
+			var rejected = collectAsync(Papa.parse(makeFile('a,b\n1,2\n3,4\n'), {
+				asyncIteration: true,
+				transform: function(value) {
+					seen++;
+					if (seen === 2)
+						throw transformErr;
+					return value;
+				}
+			})).then(
+				function() { throw new Error('expected rejection'); },
+				function(err) { return err; }
+			);
+			assert.strictEqual(await rejected, transformErr);
+
+			readers = [];
+			var iterator = Papa.parse(makeFile('a,b\n1,2\n'), { asyncIteration: true })[Symbol.asyncIterator]();
+			var pending = iterator.next();
+			assert.strictEqual(readers.length, 1);
+			var closed = await iterator.return();
+			assert.deepEqual(closed, { value: undefined, done: true });
+			assert.strictEqual(readers[0].aborted, true);
+			assert.strictEqual(readers[0].onload, null);
+			assert.deepEqual(await pending, { value: undefined, done: true });
+		}
+		finally {
+			if (origFileReader === undefined)
+				delete global.FileReader;
+			else
+				global.FileReader = origFileReader;
+		}
+	});
+
+	it('rejects on async XHR onload errors and aborts request on return', async function() {
+		var origXHR = global.XMLHttpRequest;
+		var requests = [];
+
+		function MockXHR() {
+			this.readyState = 0;
+			this.status = 200;
+			this.statusText = 'OK';
+			this.responseText = 'a,b\n1,2\n3,4\n';
+			this.aborted = false;
+			this.onload = null;
+			this.onerror = null;
+			this.ontimeout = null;
+			requests.push(this);
+		}
+		MockXHR.prototype.open = function() {};
+		MockXHR.prototype.setRequestHeader = function() {};
+		MockXHR.prototype.getResponseHeader = function() { return null; };
+		MockXHR.prototype.send = function() {
+			var self = this;
+			this.readyState = 1;
+			setImmediate(function() {
+				if (self.aborted || !self.onload)
+					return;
+				self.readyState = 4;
+				self.onload();
+			});
+		};
+		MockXHR.prototype.abort = function() {
+			this.aborted = true;
+			this.readyState = 4;
+		};
+
+		global.XMLHttpRequest = MockXHR;
+		try {
+			var transformErr = new Error('xhr transform boom');
+			var seen = 0;
+			var rejected = collectAsync(Papa.parse('https://example.test/data.csv', {
+				download: true,
+				asyncIteration: true,
+				transform: function(value) {
+					seen++;
+					if (seen === 2)
+						throw transformErr;
+					return value;
+				}
+			})).then(
+				function() { throw new Error('expected rejection'); },
+				function(err) { return err; }
+			);
+			assert.strictEqual(await rejected, transformErr);
+
+			requests = [];
+			var iterator = Papa.parse('https://example.test/data.csv', {
+				download: true,
+				asyncIteration: true
+			})[Symbol.asyncIterator]();
+			var pending = iterator.next();
+			assert.strictEqual(requests.length, 1);
+			var closed = await iterator.return();
+			assert.deepEqual(closed, { value: undefined, done: true });
+			assert.strictEqual(requests[0].aborted, true);
+			assert.strictEqual(requests[0].onload, null);
+			assert.deepEqual(await pending, { value: undefined, done: true });
+		}
+		finally {
+			if (origXHR === undefined)
+				delete global.XMLHttpRequest;
+			else
+				global.XMLHttpRequest = origXHR;
+		}
+	});
+
 	it('rejects incompatible options with asyncIteration', function() {
 		assert.throws(function() {
 			Papa.parse(Papa.NODE_STREAM_INPUT, { asyncIteration: true });
