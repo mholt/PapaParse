@@ -1119,9 +1119,15 @@ License: MIT
 		this.guessLineEndings = function(input, quoteChar)
 		{
 			input = input.substring(0, 1024 * 1024);	// max length 1 MB
-			// Replace all the text inside quotes
-			var re = new RegExp(escapeRegExp(quoteChar) + '([^]*?)' + escapeRegExp(quoteChar), 'gm');
-			input = input.replace(re, '');
+			// Match comments and quoted fields together so neither can start inside the other.
+			var quote = escapeRegExp(quoteChar);
+			var pattern = quote + '[^]*?' + quote;
+			var comments = getCommentPrefix(_config.comments);
+			// As in Parser, an opening quote takes precedence over a comment.
+			var matchComments = comments && comments[0] !== quoteChar;
+			if (matchComments)
+				pattern = '(^|[\\r\\n])' + escapeRegExp(comments) + '[^\\r\\n]*|' + pattern;
+			input = input.replace(new RegExp(pattern, 'g'), matchComments ? '$1' : '');
 
 			var r = input.split('\r');
 
@@ -1368,6 +1374,15 @@ License: MIT
 		return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // $& means the whole matched string
 	}
 
+	function getCommentPrefix(comments)
+	{
+		if (comments === true)
+			return '#';
+		if (typeof comments !== 'string' || Papa.BAD_DELIMITERS.indexOf(comments) > -1)
+			return false;
+		return comments;
+	}
+
 	/** The core parser implements speedy and correct CSV parsing */
 	function Parser(config)
 	{
@@ -1402,11 +1417,7 @@ License: MIT
 		// Comment character must be valid
 		if (comments === delim)
 			throw new Error('Comment character same as delimiter');
-		else if (comments === true)
-			comments = '#';
-		else if (typeof comments !== 'string'
-			|| Papa.BAD_DELIMITERS.indexOf(comments) > -1)
-			comments = false;
+		comments = getCommentPrefix(comments);
 
 		// Newline must be valid: \r, \n, or \r\n
 		if (newline !== '\n' && newline !== '\r' && newline !== '\r\n')
