@@ -841,6 +841,10 @@ License: MIT
 		{
 			try
 			{
+				// Plain Uint8Array views stringify as comma-separated byte values.
+				if (typeof Buffer !== 'undefined' && chunk instanceof Uint8Array && !Buffer.isBuffer(chunk))
+					chunk = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+
 				queue.push(typeof chunk === 'string' ? chunk : chunk.toString(this._config.encoding));
 
 				if (parseOnData)
