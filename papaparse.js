@@ -136,11 +136,18 @@ License: MIT
 			_config.error = isFunction(_config.error);
 			delete _config.worker;	// prevent infinite loop
 
-			w.postMessage({
-				input: _input,
-				config: _config,
-				workerId: w.id
-			});
+			try {
+				w.postMessage({
+					input: _input,
+					config: _config,
+					workerId: w.id
+				});
+			}
+			catch (err) {
+				w.terminate();
+				delete workers[w.id];
+				throw err;
+			}
 
 			return;
 		}
