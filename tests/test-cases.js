@@ -3200,6 +3200,32 @@ describe('Custom Tests', function() {
 });
 
 (typeof window !== "undefined" ? describe : describe.skip)("Browser Tests", () => {
+	it("passes the original file to the error callback when reading a chunk fails", function() {
+		const file = new File(['a,b\n1,2'], 'sample.csv');
+		const failure = new Error('Read failed');
+		const originalReader = window.FileReader;
+		let failedFile;
+		try {
+			window.FileReader = function() {
+				this.readAsText = function() {
+					this.error = failure;
+					this.onerror();
+				};
+			};
+			Papa.parse(file, {
+				chunkSize: 4,
+				chunk: function() {},
+				error: function(err, input) {
+					assert.strictEqual(err, failure);
+					failedFile = input;
+				}
+			});
+		} finally {
+			window.FileReader = originalReader;
+		}
+		assert.strictEqual(failedFile, file);
+	});
+
 	it("When parsing synchronously inside a web-worker not owned by PapaParse we should not invoke postMessage", async() => {
 		// Arrange
 		const papaParseScriptPath = new URL("../papaparse.js", window.document.baseURI).href;
