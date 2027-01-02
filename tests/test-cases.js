@@ -1354,6 +1354,16 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Delimiter guessing is not limited by preview",
+		notes: "The header alone fits both comma and semicolon, so the rows after the preview decide",
+		input: 'name;price, eur\nx;1\ny;2',
+		config: { header: true, preview: 1 },
+		expected: {
+			data: [{'name': 'x', 'price, eur': '1'}],
+			errors: []
+		}
+	},
+	{
 		description: "Pipe delimiter is guessed correctly when mixed with comas",
 		notes: "Guessing the delimiter should work even if there are many lines of comments at the start of the file",
 		input: 'one|two,two|three\nfour|five,five|six',
