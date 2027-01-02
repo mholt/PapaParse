@@ -1210,7 +1210,9 @@ License: MIT
 			if (_config.dynamicTypingFunction && _config.dynamicTyping[field] === undefined) {
 				_config.dynamicTyping[field] = _config.dynamicTypingFunction(field);
 			}
-			return (_config.dynamicTyping[field] || _config.dynamicTyping) === true;
+			// Compare against true directly: looking a header such as "constructor" up on
+			// the boolean `true` finds an inherited function, which would disable typing.
+			return _config.dynamicTyping === true || _config.dynamicTyping[field] === true;
 		}
 
 		function parseDynamic(field, value)
