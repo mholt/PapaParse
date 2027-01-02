@@ -1116,6 +1116,15 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Dynamic typing restores Dates with expanded ISO years",
+		input: '+010000-01-02T01:23:45.000Z,-000001-01-02T01:23:45.000Z,+999999-01-02T01:23:45.000Z,+010000-02-31T00:00:00.000Z',
+		config: { dynamicTyping: true },
+		expected: {
+			data: [[new Date('+010000-01-02T01:23:45.000Z'), new Date('-000001-01-02T01:23:45.000Z'), '+999999-01-02T01:23:45.000Z', '+010000-02-31T00:00:00.000Z']],
+			errors: []
+		}
+	},
+	{
 		description: "Dynamic typing converts ISO date strings to Dates",
 		input: 'ISO date,long date\r\n2018-05-04T21:08:03.269Z,Fri May 04 2018 14:08:03 GMT-0700 (PDT)\r\n2018-05-08T15:20:22.642Z,Tue May 08 2018 08:20:22 GMT-0700 (PDT)',
 		config: { dynamicTyping: true },
