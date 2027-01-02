@@ -916,6 +916,24 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Multi-character delimiter containing a line break falls back to a comma",
+		input: 'a,b\r\nc,d',
+		config: { delimiter: "|\n" },
+		expected: {
+			data: [['a', 'b'], ['c', 'd']],
+			errors: []
+		}
+	},
+	{
+		description: "Callback delimiter containing a quote falls back to a comma",
+		input: 'a,"b,c"',
+		config: { delimiter: function() { return '|"'; } },
+		expected: {
+			data: [['a', 'b,c']],
+			errors: []
+		}
+	},
+	{
 		description: "Multi-character delimiter",
 		input: 'a, b, c',
 		config: { delimiter: ", " },
