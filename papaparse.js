@@ -1826,7 +1826,7 @@ License: MIT
 						errors: msg.results.errors,
 						meta: msg.results.meta
 					}, handle);
-					if (aborted)
+					if (aborted || !workers[msg.workerId])
 						break;
 				}
 				delete msg.results;	// free memory ASAP
@@ -1844,10 +1844,17 @@ License: MIT
 
 	function completeWorker(workerId, results) {
 		var worker = workers[workerId];
-		if (isFunction(worker.userComplete))
-			worker.userComplete(results);
-		worker.terminate();
+		if (!worker)
+			return;
+		// A saved abort handle can call completeWorker again from userComplete.
 		delete workers[workerId];
+		try {
+			if (isFunction(worker.userComplete))
+				worker.userComplete(results);
+		}
+		finally {
+			worker.terminate();
+		}
 	}
 
 	function notImplemented() {

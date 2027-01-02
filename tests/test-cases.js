@@ -3164,4 +3164,92 @@ describe('Custom Tests', function() {
 		assert.equal("ParseExecutedSuccessfully", webWorkerMessage.type);
 		assert.equal(3, webWorkerMessage.results.data.length);
 	});
+
+	function startWorker(config) {
+		const OriginalWorker = window.Worker;
+		const worker = {
+			terminations: 0,
+			postMessage() {},
+			terminate() { this.terminations++; },
+			finish() {
+				this.onmessage({data: {workerId: this.id, results: {data: [["a", "b"]]}, finished: true}});
+			}
+		};
+		try {
+			window.Worker = function() { return worker; };
+			Papa.parse("a,b", Object.assign({worker: true}, config));
+		} finally {
+			window.Worker = OriginalWorker;
+		}
+		return worker;
+	}
+
+	it("Terminates the worker even if the complete callback throws", () => {
+		const error = new Error("complete failed");
+		const worker = startWorker({complete() { throw error; }});
+		assert.throws(() => worker.finish(), error);
+		assert.equal(worker.terminations, 1);
+	});
+
+	it("Preserves the completion error when cleanup retries abort", () => {
+		const error = new Error("complete failed");
+		let calls = 0;
+		const worker = startWorker({
+			step(row, parser) {
+				try {
+					parser.abort();
+				} finally {
+					parser.abort();
+				}
+			},
+			complete() {
+				if (++calls === 1)
+					throw error;
+			}
+		});
+		assert.throws(() => worker.finish(), error);
+		assert.equal(calls, 1);
+		assert.equal(worker.terminations, 1);
+	});
+
+	it("Ignores saved abort handles during and after worker completion", () => {
+		let parser, calls = 0;
+		const worker = startWorker({
+			chunk(results, handle) { parser = handle; },
+			complete() {
+				if (++calls === 1)
+					parser.abort();
+			}
+		});
+		worker.finish();
+		parser.abort();
+		assert.equal(calls, 1);
+		assert.equal(worker.terminations, 1);
+	});
+
+	it("Stops stepping when a saved handle retries abort in a later chunk", async () => {
+		const rows = [];
+		let saved;
+		const result = await new Promise(resolve => {
+			Papa.parse("1,x\n2,y\n3,z\n4,w", {
+				worker: true,
+				chunkSize: 8,
+				step(row, handle) {
+					rows.push(row.data[0]);
+					if (!saved)
+						saved = handle;
+					if (rows.length === 3) {
+						try {
+							saved.abort();
+						} finally {
+							saved.abort();
+						}
+					}
+				},
+				complete: resolve
+			});
+		});
+		assert.isTrue(result.meta.aborted);
+		assert.deepEqual(rows, ["1", "2", "3"]);
+	});
 });
