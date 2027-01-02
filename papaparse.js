@@ -121,6 +121,26 @@ License: MIT
 			_config.downloadTimeout = downloadTimeout;
 		}
 
+		if (_config.asyncIteration)
+		{
+			if (typeof Symbol === 'undefined' || !Symbol.asyncIterator)
+				throw new Error('Config asyncIteration requires Symbol.asyncIterator support.');
+			if (_input === Papa.NODE_STREAM_INPUT)
+				throw new Error('Config asyncIteration cannot be used with Papa.NODE_STREAM_INPUT.');
+			if (isFunction(_config.step) || isFunction(_config.chunk) || isFunction(_config.complete) || isFunction(_config.error))
+				throw new Error('Config asyncIteration cannot be used with step, chunk, complete, or error callbacks.');
+
+			delete _config.asyncIteration;
+			return createAsyncIterable(_config, function(onCreated) {
+				return runParse(_input, _config, onCreated);
+			});
+		}
+
+		return runParse(_input, _config);
+	}
+
+	function runParse(_input, _config, onCreated)
+	{
 		if (_config.worker && Papa.WORKERS_SUPPORTED)
 		{
 			var w = newWorker();
@@ -135,6 +155,16 @@ License: MIT
 			_config.complete = isFunction(_config.complete);
 			_config.error = isFunction(_config.error);
 			delete _config.worker;	// prevent infinite loop
+
+			if (isFunction(onCreated))
+			{
+				onCreated({
+					abort: function() {
+						if (workers[w.id])
+							completeWorker(w.id, { data: [], errors: [], meta: { aborted: true } });
+					}
+				});
+			}
 
 			w.postMessage({
 				input: _input,
@@ -168,7 +198,201 @@ License: MIT
 		else if ((global.File && _input instanceof File) || _input instanceof Object)	// ...Safari. (see issue #106)
 			streamer = new FileStreamer(_config);
 
+		if (isFunction(onCreated))
+			onCreated(streamer._handle);
+
 		return streamer.stream(_input);
+	}
+
+	function createAsyncIterable(config, startParse)
+	{
+		var queue = [];
+		var waiters = [];
+		var started = false;
+		var finished = false;
+		var closed = false;
+		var hasError = false;
+		var failure;
+		var activeHandle = null;
+		var resumeScheduled = false;
+		var flushing = false;
+		var yieldedCount = 0;
+		var previewLimit = parseInt(config.preview) || 0;
+
+		function abortActive(handle)
+		{
+			if (!handle)
+				return;
+			if (handle.abort !== notImplemented && isFunction(handle.abort))
+				handle.abort();
+			if (handle.streamer && isFunction(handle.streamer._streamCleanUp))
+				handle.streamer._streamCleanUp();
+		}
+
+		function resumeIfPaused()
+		{
+			if (closed || finished || hasError || resumeScheduled || !activeHandle || !activeHandle.paused || !activeHandle.paused())
+				return;
+			resumeScheduled = true;
+			try
+			{
+				activeHandle.resume();
+				if (!closed && !finished && !hasError && activeHandle && activeHandle.paused && !activeHandle.paused() && activeHandle.streamer && isFunction(activeHandle.streamer.resume))
+					activeHandle.streamer.resume();
+			}
+			catch (err)
+			{
+				onError(err);
+			}
+		}
+
+		function flush()
+		{
+			if (flushing)
+				return;
+			flushing = true;
+			try
+			{
+				while (waiters.length > 0)
+				{
+					if (queue.length > 0)
+					{
+						waiters.shift().resolve({ value: queue.shift(), done: false });
+					}
+					else if (hasError)
+					{
+						var err = failure;
+						hasError = false;
+						failure = undefined;
+						finished = true;
+						var failedWaiters = waiters;
+						waiters = [];
+						for (var i = 0; i < failedWaiters.length; i++)
+							failedWaiters[i].reject(err);
+					}
+					else if (finished || closed)
+					{
+						waiters.shift().resolve({ value: undefined, done: true });
+					}
+					else
+					{
+						resumeIfPaused();
+						if (queue.length === 0 && !hasError && !finished && !closed)
+							break;
+					}
+				}
+			}
+			finally
+			{
+				flushing = false;
+			}
+		}
+
+		function onError(err)
+		{
+			if (closed || finished)
+				return;
+			resumeScheduled = false;
+			hasError = true;
+			failure = err;
+			var handle = activeHandle;
+			activeHandle = null;
+			abortActive(handle);
+			flush();
+		}
+
+		config.step = function(results, parser)
+		{
+			resumeScheduled = false;
+			if (closed || finished || hasError)
+			{
+				abortActive(parser || activeHandle);
+				return;
+			}
+			yieldedCount++;
+			queue.push(results.data);
+			if (previewLimit > 0 && yieldedCount >= previewLimit)
+			{
+				finished = true;
+				activeHandle = null;
+				abortActive(parser);
+			}
+			else if (parser)
+			{
+				activeHandle = parser;
+				if (parser.pause !== notImplemented && isFunction(parser.pause))
+				{
+					parser.pause();
+					if (parser.streamer && isFunction(parser.streamer.pause))
+						parser.streamer.pause();
+				}
+			}
+			flush();
+		};
+
+		config.complete = function()
+		{
+			if (closed || finished)
+				return;
+			resumeScheduled = false;
+			finished = true;
+			activeHandle = null;
+			flush();
+		};
+
+		config.error = onError;
+
+		var iterable = {};
+		iterable[Symbol.asyncIterator] = function()
+		{
+			return {
+				next: function()
+				{
+					return new Promise(function(resolve, reject) {
+						waiters.push({ resolve: resolve, reject: reject });
+						if (queue.length > 0 || hasError || finished || closed)
+						{
+							flush();
+						}
+						else if (!started)
+						{
+							started = true;
+							try
+							{
+								startParse(function(handle) {
+									if (handle)
+										activeHandle = handle;
+								});
+							}
+							catch (err)
+							{
+								onError(err);
+							}
+						}
+						else
+						{
+							flush();
+						}
+					});
+				},
+				return: function(value)
+				{
+					closed = true;
+					finished = true;
+					resumeScheduled = false;
+					queue = [];
+					hasError = false;
+					failure = undefined;
+					var handle = activeHandle;
+					activeHandle = null;
+					abortActive(handle);
+					flush();
+					return Promise.resolve({ value: value, done: true });
+				}
+			};
+		};
+
+		return iterable;
 	}
 
 
@@ -649,6 +873,8 @@ License: MIT
 
 		this._chunkLoaded = function()
 		{
+			if (this._handle && this._handle.aborted())
+				return;
 			if (xhr.readyState !== 4)
 				return;
 
@@ -661,7 +887,29 @@ License: MIT
 			// Use chunckSize as it may be a diference on reponse lentgh due to characters with more than 1 byte
 			this._start += this._config.chunkSize ? this._config.chunkSize : xhr.responseText.length;
 			this._finished = !this._config.chunkSize || this._start >= getFileSize(xhr);
-			this.parseChunk(xhr.responseText);
+			try
+			{
+				this.parseChunk(xhr.responseText);
+			}
+			catch (err)
+			{
+				if (isFunction(this._config.error) || (IS_PAPA_WORKER && this._config.error))
+					this._sendError(err);
+				else
+					throw err;
+			}
+		};
+
+		this._streamCleanUp = function()
+		{
+			if (xhr)
+			{
+				xhr.onload = null;
+				xhr.onerror = null;
+				xhr.ontimeout = null;
+				if (xhr.readyState !== 4 && isFunction(xhr.abort))
+					xhr.abort();
+			}
 		};
 
 		this._chunkError = function(errorMessage)
@@ -739,10 +987,33 @@ License: MIT
 
 		this._chunkLoaded = function(event)
 		{
+			if (this._handle && this._handle.aborted())
+				return;
 			// Very important to increment start each time before handling results
 			this._start += this._config.chunkSize;
 			this._finished = !this._config.chunkSize || this._start >= this._input.size;
-			this.parseChunk(event.target.result);
+			try
+			{
+				this.parseChunk(event.target.result);
+			}
+			catch (err)
+			{
+				if (isFunction(this._config.error) || (IS_PAPA_WORKER && this._config.error))
+					this._sendError(err);
+				else
+					throw err;
+			}
+		};
+
+		this._streamCleanUp = function()
+		{
+			if (reader)
+			{
+				reader.onload = null;
+				reader.onerror = null;
+				if (usingAsyncReader && reader.readyState !== 2 && isFunction(reader.abort))
+					reader.abort();
+			}
 		};
 
 		this._chunkError = function()
@@ -795,17 +1066,24 @@ License: MIT
 		var queue = [];
 		var parseOnData = true;
 		var streamHasEnded = false;
+		var pausedByStreamer = false;
 
 		this.pause = function()
 		{
-			ChunkStreamer.prototype.pause.apply(this, arguments);
-			this._input.pause();
+			if (this._input && isFunction(this._input.pause))
+			{
+				pausedByStreamer = true;
+				this._input.pause();
+			}
 		};
 
 		this.resume = function()
 		{
-			ChunkStreamer.prototype.resume.apply(this, arguments);
-			this._input.resume();
+			if (pausedByStreamer && this._input && isFunction(this._input.resume))
+			{
+				pausedByStreamer = false;
+				this._input.resume();
+			}
 		};
 
 		this.stream = function(stream)
@@ -834,6 +1112,8 @@ License: MIT
 			else
 			{
 				parseOnData = true;
+				if (pausedByStreamer && (!this._handle || !this._handle.aborted()))
+					this.resume();
 			}
 		};
 
@@ -1110,7 +1390,8 @@ License: MIT
 		this.abort = function()
 		{
 			_aborted = true;
-			_parser.abort();
+			if (_parser)
+				_parser.abort();
 			_results.meta.aborted = true;
 			if (isFunction(_config.complete))
 				_config.complete(_results);
@@ -1845,6 +2126,8 @@ License: MIT
 
 	function completeWorker(workerId, results) {
 		var worker = workers[workerId];
+		if (!worker)
+			return;
 		if (isFunction(worker.userComplete))
 			worker.userComplete(results);
 		worker.terminate();
