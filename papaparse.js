@@ -225,26 +225,28 @@ License: MIT
 		}
 		else if (typeof _input === 'object')
 		{
-			if (typeof _input.data === 'string')
-				_input.data = JSON.parse(_input.data);
+			var data = _input.data;
+			var fields = _input.fields;
+			if (typeof data === 'string')
+				data = JSON.parse(data);
 
-			if (Array.isArray(_input.data))
+			if (Array.isArray(data))
 			{
-				if (!_input.fields)
-					_input.fields = _input.meta && _input.meta.fields || _columns;
+				if (!fields)
+					fields = _input.meta && _input.meta.fields || _columns;
 
-				if (!_input.fields)
-					_input.fields =  Array.isArray(_input.data[0])
-						? _input.fields
-						: typeof _input.data[0] === 'object'
-							? Object.keys(_input.data[0])
+				if (!fields)
+					fields =  Array.isArray(data[0])
+						? fields
+						: typeof data[0] === 'object'
+							? Object.keys(data[0])
 							: [];
 
-				if (!(Array.isArray(_input.data[0])) && typeof _input.data[0] !== 'object')
-					_input.data = [_input.data];	// handles input like [1,2,3] or ['asdf']
+				if (!(Array.isArray(data[0])) && typeof data[0] !== 'object')
+					data = [data];	// handles input like [1,2,3] or ['asdf']
 			}
 
-			return serialize(_input.fields || [], _input.data || [], _skipEmptyLines);
+			return serialize(fields || [], data || [], _skipEmptyLines);
 		}
 
 		// Default (any valid paths should return before this)
