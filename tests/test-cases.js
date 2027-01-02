@@ -1098,6 +1098,24 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Dynamic typing preserves arrays returned by transform but still converts strings",
+		input: 'values,count\r\n001,2\r\n2018-05-04T21:08:03.269Z,6',
+		config: {
+			header: true,
+			dynamicTyping: true,
+			transform: function(value, name) {
+				return name === 'values' ? value.split(';') : value;
+			}
+		},
+		expected: {
+			data: [
+				{values: ['001'], count: 2},
+				{values: ['2018-05-04T21:08:03.269Z'], count: 6}
+			],
+			errors: []
+		}
+	},
+	{
 		description: "Dynamic typing converts ISO date strings to Dates",
 		input: 'ISO date,long date\r\n2018-05-04T21:08:03.269Z,Fri May 04 2018 14:08:03 GMT-0700 (PDT)\r\n2018-05-08T15:20:22.642Z,Tue May 08 2018 08:20:22 GMT-0700 (PDT)',
 		config: { dynamicTyping: true },
@@ -2165,6 +2183,18 @@ var UNPARSE_TESTS = [
 		expected: 'a,b\r\n1,2'
 	},
 	{
+		description: "Skips single-field rows with an empty value when skipEmptyLines is true with headers",
+		input: [{a: ''}, {a: 'x'}, {a: null}, {a: 'y'}],
+		config: {skipEmptyLines: true, header: true},
+		expected: 'a\r\nx\r\ny'
+	},
+	{
+		description: "Skips single-field array rows with an empty value when skipEmptyLines is true with fields",
+		input: {fields: ['a'], data: [[''], ['x'], [null], ['y']]},
+		config: {skipEmptyLines: true},
+		expected: 'a\r\nx\r\ny'
+	},
+	{
 		description: "Column option used to manually specify keys",
 		notes: "Should not throw any error when attempting to serialize key not present in object. Columns are different than keys of the first object. When an object is missing a key then the serialized value should be an empty string.",
 		input: [{a: 1, b: '2'}, {}, {a: 3, d: 'd', c: 4,}],
@@ -2273,6 +2303,36 @@ var UNPARSE_TESTS = [
 		input: [{ "Col1": "	danger", "Col2": "\rdanger,", "Col3": "safe, \t\r" }],
 		config: { escapeFormulae: true, quotes: true, quoteChar: "'", escapeChar: "'" },
 		expected: '\'Col1\',\'Col2\',\'Col3\'\r\n\'\'\'\tdanger\',\'\'\'\rdanger,\',\'safe, \t\r\''
+	},
+	{
+		description: "Escape formulae with leading whitespace or control characters",
+		input: [
+			[" =2+5", " \t=2+5", "\n=2+5", "\v=2+5", "\f=2+5"],
+			["\u0000=2+5", "\u0001=2+5", "\u001F=2+5", "\u007F=2+5", "\uFEFF=2+5"],
+			[" +danger", " -danger", " @danger", " \r\n=2+5", " =2+\n5"],
+			[" safe", "\nsafe", "   ", "safe\n=2+5", "safe\t\r"],
+			["\n\tsafe", " \r\nsafe", " \tsafe", "\u0000safe", "\u007Fsafe", "\uFEFFsafe", ""]
+		],
+		config: { escapeFormulae: true },
+		expected: '"\' =2+5","\' \t=2+5","\'\n=2+5","\'\v=2+5","\'\f=2+5"\r\n"\'\u0000=2+5","\'\u0001=2+5","\'\u001F=2+5","\'\u007F=2+5","\'\uFEFF=2+5"\r\n"\' +danger","\' -danger","\' @danger","\' \r\n=2+5","\' =2+\n5"\r\n" safe","\nsafe","   ","safe\n=2+5","safe\t\r"\r\n"\n\tsafe"," \r\nsafe"," \tsafe",\u0000safe,\u007Fsafe,"\uFEFFsafe",'
+	},
+	{
+		description: "Escape formulae containing embedded line terminators",
+		input: [["=2+\n5", "=2+\r5", "=2+\u20285", "=2+\u20295", "\tdanger\nmore", "\rdanger\nmore", "\r\n=2+5"]],
+		config: { escapeFormulae: true },
+		expected: '"\'=2+\n5","\'=2+\r5","\'=2+\u20285","\'=2+\u20295","\'\tdanger\nmore","\'\rdanger\nmore","\'\r\n=2+5"'
+	},
+	{
+		description: "Escape formulae for serialized objects and arrays with leading whitespace, control characters, or newlines",
+		input: [[{ toString: function() { return " =2+\n5"; } }, ["\u0000=2+5"]]],
+		config: { escapeFormulae: true },
+		expected: '"\' =2+\n5","\'\u0000=2+5"'
+	},
+	{
+		description: "Custom escapeFormulae RegExp is not altered by default whitespace handling",
+		input: [["=2+5", " =2+5"]],
+		config: { escapeFormulae: /^=/ },
+		expected: '"\'=2+5"," =2+5"'
 	},
 ];
 
@@ -3101,6 +3161,40 @@ describe('Pause and resume cursors', function() {
 				done();
 			}
 		});
+	});
+});
+
+describe('downloadRequestBody', function() {
+	var globalObject = typeof window !== 'undefined' ? window : global;
+	var originalXHR = globalObject.XMLHttpRequest;
+	var sentBody;
+
+	beforeEach(function() {
+		sentBody = undefined;
+		globalObject.XMLHttpRequest = function() {
+			this.open = function() {};
+			this.setRequestHeader = function() {};
+			this.send = function(body) { sentBody = body; };
+		};
+	});
+
+	afterEach(function() {
+		if (originalXHR)
+			globalObject.XMLHttpRequest = originalXHR;
+		else
+			delete globalObject.XMLHttpRequest;
+	});
+
+	var form = new FormData();
+	form.append('id', '1');
+
+	it('sends a FormData body unchanged', function() {
+		Papa.parse('/data', {
+			download: true,
+			downloadRequestBody: form,
+			complete: function() {}
+		});
+		assert.strictEqual(sentBody, form);
 	});
 });
 

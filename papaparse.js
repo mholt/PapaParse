@@ -296,7 +296,7 @@ License: MIT
 			if (_config.escapeFormulae instanceof RegExp) {
 				_escapeFormulae = _config.escapeFormulae;
 			} else if (typeof _config.escapeFormulae === 'boolean' && _config.escapeFormulae) {
-				_escapeFormulae =  /^[=+\-@\t\r].*$/;
+				_escapeFormulae = /^(?:[=+\-@\t\r]|[\s\x00-\x1F\x7F]+?[=+\-@])/; // eslint-disable-line no-control-regex
 			}
 		}
 
@@ -333,9 +333,14 @@ License: MIT
 
 				var emptyLine = false;
 				var nullLine = hasHeader ? Object.keys(data[row]).length === 0 : data[row].length === 0;
-				if (skipEmptyLines && !hasHeader)
+				if (skipEmptyLines && !hasHeader && skipEmptyLines === 'greedy')
 				{
-					emptyLine = skipEmptyLines === 'greedy' ? data[row].join('').trim() === '' : data[row].length === 1 && (data[row][0] === null || data[row][0] === undefined || data[row][0].length === 0);
+					emptyLine = data[row].join('').trim() === '';
+				}
+				if (skipEmptyLines && skipEmptyLines !== 'greedy' && (hasHeader ? maxCol === 1 : data[row].length === 1))
+				{
+					var singleValue = data[row][hasHeader && dataKeyedByField ? fields[0] : 0];
+					emptyLine = singleValue === null || singleValue === undefined || singleValue.length === 0;
 				}
 				if (skipEmptyLines === 'greedy' && hasHeader) {
 					var line = [];
@@ -369,12 +374,20 @@ License: MIT
 			if (typeof str === 'undefined' || str === null)
 				return '';
 
-			if (str.constructor === Date)
+			if (typeof str === 'object' && (Object.prototype.toString.call(str) === '[object Date]' || Symbol.toStringTag in str))
 			{
-				// Return empty string for invalid dates
-				if (isNaN(str.getTime()))
-					return '';
-				return str.toISOString();
+				try
+				{
+					// Verify the internal Date slot so cross-realm and subclass
+					// Dates match, but Symbol.toStringTag spoofs do not.
+					if (isNaN(Date.prototype.getTime.call(str)))
+						return '';
+					return Date.prototype.toISOString.call(str);
+				}
+				catch (e)
+				{
+					// Not a real Date; fall through to normal serialization.
+				}
 			}
 
 			var needsQuotes = false;
@@ -535,6 +548,7 @@ License: MIT
 		{
 			// Deep-copy the config so we can edit it
 			var configCopy = copy(config);
+			configCopy.downloadRequestBody = config.downloadRequestBody;	// FormData, Blob etc. don't survive copy()
 			configCopy.chunkSize = parseInt(configCopy.chunkSize);	// parseInt VERY important so we don't concatenate strings!
 			if (!config.step && !config.chunk)
 				configCopy.chunkSize = null;  // disable Range header if not streaming; bad values break IIS - see issue #196
@@ -768,7 +782,7 @@ License: MIT
 			return this.parseChunk(chunk);
 		};
 	}
-	StringStreamer.prototype = Object.create(StringStreamer.prototype);
+	StringStreamer.prototype = Object.create(ChunkStreamer.prototype);
 	StringStreamer.prototype.constructor = StringStreamer;
 
 
@@ -1205,7 +1219,7 @@ License: MIT
 
 		function parseDynamic(field, value)
 		{
-			if (shouldApplyDynamicTyping(field))
+			if (shouldApplyDynamicTyping(field) && typeof value === 'string')
 			{
 				if (value === 'true' || value === 'TRUE')
 					return true;
