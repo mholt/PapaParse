@@ -4,9 +4,12 @@ var Papa = require("../papaparse.js");
 
 var fs = require('fs');
 var assert = require('assert');
+var PassThrough = require('stream').PassThrough;
 var vm = require('vm');
 var longSampleRawCsv = fs.readFileSync(__dirname + '/long-sample.csv', 'utf8');
 var utf8BomSampleRawCsv = fs.readFileSync(__dirname + '/utf-8-bom-sample.csv', 'utf8');
+var collectAsync = vm.runInNewContext('(async function(iterable) { var rows = []; for await (var row of iterable) { rows.push(row); } return rows; })');
+var takeAsync = vm.runInNewContext('(async function(iterable, limit) { var rows = []; for await (var row of iterable) { rows.push(row); if (rows.length >= limit) break; } return rows; })');
 
 function assertLongSampleParsedCorrectly(parsedCsv) {
 	assert.equal(8, parsedCsv.data.length);
@@ -334,5 +337,169 @@ describe('PapaParse', function() {
 			'1970-01-01T00:00:00.000Z',
 			''
 		].join('\r\n'));
+	});
+
+	it('supports async iteration over CSV strings', async function() {
+		var rows = await collectAsync(Papa.parse(longSampleRawCsv, { asyncIteration: true }));
+		assert.strictEqual(rows.length, 8);
+		assert.deepEqual(rows[0], [
+			'Grant',
+			'Dyer',
+			'Donec.elementum@orciluctuset.example',
+			'2013-11-23T02:30:31-08:00',
+			'2014-05-31T01:06:56-07:00',
+			'Magna Ut Associates',
+			'ljenkins'
+		]);
+		assert.deepEqual(rows[7], [
+			'Talon',
+			'Salinas',
+			'posuere.vulputate.lacus@Donecsollicitudin.example',
+			'2015-01-31T09:19:02-08:00',
+			'2014-12-17T04:59:18-08:00',
+			'Aliquam Iaculis Incorporate',
+			'Phasellus@Quisquetincidunt.example'
+		]);
+	});
+
+	it('supports async iteration over readable streams with options and chunking', async function() {
+		var rows = await collectAsync(Papa.parse(fs.createReadStream(__dirname + '/long-sample.csv', 'utf8'), {
+			asyncIteration: true,
+			chunkSize: 120
+		}));
+		assert.strictEqual(rows.length, 8);
+		assert.strictEqual(rows[0][0], 'Grant');
+		assert.strictEqual(rows[7][0], 'Talon');
+
+		var headerRows = await collectAsync(Papa.parse('name,count,active\nalpha,1,true\n\nbeta,2,false', {
+			asyncIteration: true,
+			header: true,
+			dynamicTyping: true,
+			skipEmptyLines: true
+		}));
+		assert.deepEqual(headerRows, [
+			{ name: 'alpha', count: 1, active: true },
+			{ name: 'beta', count: 2, active: false }
+		]);
+	});
+
+	it('supports async iteration with preview and empty input', async function() {
+		var previewRows = await collectAsync(Papa.parse('a,b\n1,2\n3,4\n5,6', {
+			asyncIteration: true,
+			header: true,
+			preview: 2
+		}));
+		assert.deepEqual(previewRows, [
+			{ a: '1', b: '2' },
+			{ a: '3', b: '4' }
+		]);
+
+		var emptyRows = await collectAsync(Papa.parse('', { asyncIteration: true }));
+		assert.deepEqual(emptyRows, []);
+	});
+
+	it('starts lazily and pauses between rows during async iteration', async function() {
+		var seen = [];
+		var iterable = Papa.parse('a\nb\nc', {
+			asyncIteration: true,
+			transform: function(value) {
+				seen.push(value);
+				return value;
+			}
+		});
+		assert.deepEqual(seen, []);
+
+		var iterator = iterable[Symbol.asyncIterator]();
+		var first = await iterator.next();
+		assert.deepEqual(first, { value: ['a'], done: false });
+		assert.deepEqual(seen, ['a']);
+
+		var second = await iterator.next();
+		assert.deepEqual(second, { value: ['b'], done: false });
+		assert.deepEqual(seen, ['a', 'b']);
+
+		await iterator.return();
+		var afterReturn = await iterator.next();
+		assert.deepEqual(afterReturn, { value: undefined, done: true });
+		assert.deepEqual(seen, ['a', 'b']);
+	});
+
+	it('stops parsing and cleans up stream listeners on early break', async function() {
+		var stream = new PassThrough();
+		var iterable = Papa.parse(stream, { asyncIteration: true });
+		var pending = takeAsync(iterable, 1);
+
+		stream.write('a,b\n1,2\n3,4\n');
+		var rows = await pending;
+		assert.deepEqual(rows, [['a', 'b']]);
+		assert.strictEqual(stream.listenerCount('data'), 0);
+		assert.strictEqual(stream.listenerCount('end'), 0);
+		assert.strictEqual(stream.listenerCount('error'), 0);
+		stream.end();
+	});
+
+	it('handles concurrent next calls cleanly', async function() {
+		var stream = new PassThrough();
+		var iterator = Papa.parse(stream, { asyncIteration: true })[Symbol.asyncIterator]();
+		var p1 = iterator.next();
+		var p2 = iterator.next();
+		var p3 = iterator.next();
+
+		stream.end('a\nb');
+		var results = await Promise.all([p1, p2, p3]);
+		assert.deepEqual(results, [
+			{ value: ['a'], done: false },
+			{ value: ['b'], done: false },
+			{ value: undefined, done: true }
+		]);
+	});
+
+	it('rejects on stream and transform errors during async iteration', async function() {
+		var streamErr = new Error('stream boom');
+		var stream = new PassThrough();
+		var streamPromise = collectAsync(Papa.parse(stream, { asyncIteration: true }));
+		var streamRejected = streamPromise.then(
+			function() { throw new Error('expected rejection'); },
+			function(err) { return err; }
+		);
+		setImmediate(function() {
+			stream.emit('error', streamErr);
+		});
+		assert.strictEqual(await streamRejected, streamErr);
+
+		var transformErr = new Error('transform boom');
+		var rowCount = 0;
+		var transformPromise = collectAsync(Papa.parse('a\nb\nc', {
+			asyncIteration: true,
+			transform: function(value) {
+				rowCount++;
+				if (rowCount === 2)
+					throw transformErr;
+				return value;
+			}
+		}));
+		var transformRejected = transformPromise.then(
+			function() { throw new Error('expected rejection'); },
+			function(err) { return err; }
+		);
+		assert.strictEqual(await transformRejected, transformErr);
+	});
+
+	it('rejects incompatible options with asyncIteration', function() {
+		assert.throws(function() {
+			Papa.parse(Papa.NODE_STREAM_INPUT, { asyncIteration: true });
+		}, /NODE_STREAM_INPUT/);
+		assert.throws(function() {
+			Papa.parse('a,b', { asyncIteration: true, step: function() {} });
+		}, /callbacks/);
+		assert.throws(function() {
+			Papa.parse('a,b', { asyncIteration: true, chunk: function() {} });
+		}, /callbacks/);
+		assert.throws(function() {
+			Papa.parse('a,b', { asyncIteration: true, complete: function() {} });
+		}, /callbacks/);
+		assert.throws(function() {
+			Papa.parse('a,b', { asyncIteration: true, error: function() {} });
+		}, /callbacks/);
 	});
 });

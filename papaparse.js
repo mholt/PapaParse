@@ -121,6 +121,26 @@ License: MIT
 			_config.downloadTimeout = downloadTimeout;
 		}
 
+		if (_config.asyncIteration)
+		{
+			if (typeof Symbol === 'undefined' || !Symbol.asyncIterator)
+				throw new Error('Config asyncIteration requires Symbol.asyncIterator support.');
+			if (_input === Papa.NODE_STREAM_INPUT)
+				throw new Error('Config asyncIteration cannot be used with Papa.NODE_STREAM_INPUT.');
+			if (isFunction(_config.step) || isFunction(_config.chunk) || isFunction(_config.complete) || isFunction(_config.error))
+				throw new Error('Config asyncIteration cannot be used with step, chunk, complete, or error callbacks.');
+
+			delete _config.asyncIteration;
+			return createAsyncIterable(_config, function() {
+				return runParse(_input, _config);
+			});
+		}
+
+		return runParse(_input, _config);
+	}
+
+	function runParse(_input, _config)
+	{
 		if (_config.worker && Papa.WORKERS_SUPPORTED)
 		{
 			var w = newWorker();
@@ -169,6 +189,175 @@ License: MIT
 			streamer = new FileStreamer(_config);
 
 		return streamer.stream(_input);
+	}
+
+	function createAsyncIterable(config, startParse)
+	{
+		var queue = [];
+		var waiters = [];
+		var started = false;
+		var finished = false;
+		var closed = false;
+		var hasError = false;
+		var failure;
+		var activeHandle = null;
+		var flushing = false;
+		var yieldedCount = 0;
+		var previewLimit = parseInt(config.preview) || 0;
+
+		function abortActive(handle)
+		{
+			if (!handle)
+				return;
+			if (handle.abort !== notImplemented && isFunction(handle.abort))
+				handle.abort();
+			if (handle.streamer && isFunction(handle.streamer._streamCleanUp))
+				handle.streamer._streamCleanUp();
+		}
+
+		function resumeIfPaused()
+		{
+			if (closed || finished || hasError || !activeHandle || !activeHandle.paused || !activeHandle.paused())
+				return;
+			var handle = activeHandle;
+			activeHandle = null;
+			try
+			{
+				handle.resume();
+			}
+			catch (err)
+			{
+				onError(err);
+			}
+		}
+
+		function flush()
+		{
+			if (flushing)
+				return;
+			flushing = true;
+			try
+			{
+				while (waiters.length > 0)
+				{
+					if (queue.length > 0)
+					{
+						waiters.shift().resolve({ value: queue.shift(), done: false });
+					}
+					else if (hasError)
+					{
+						var err = failure;
+						hasError = false;
+						failure = undefined;
+						finished = true;
+						waiters.shift().reject(err);
+					}
+					else if (finished || closed)
+					{
+						waiters.shift().resolve({ value: undefined, done: true });
+					}
+					else
+					{
+						resumeIfPaused();
+						if (queue.length === 0 && !hasError && !finished && !closed)
+							break;
+					}
+				}
+			}
+			finally
+			{
+				flushing = false;
+			}
+		}
+
+		function onError(err)
+		{
+			if (closed || finished)
+				return;
+			hasError = true;
+			failure = err;
+			flush();
+		}
+
+		config.step = function(results, parser)
+		{
+			if (closed || finished || hasError)
+				return;
+			yieldedCount++;
+			queue.push(results.data);
+			if (previewLimit > 0 && yieldedCount >= previewLimit)
+			{
+				finished = true;
+				activeHandle = null;
+				abortActive(parser);
+			}
+			else if (parser)
+			{
+				activeHandle = parser;
+				if (parser.pause !== notImplemented && isFunction(parser.pause))
+					parser.pause();
+			}
+			flush();
+		};
+
+		config.complete = function()
+		{
+			if (closed || finished)
+				return;
+			finished = true;
+			activeHandle = null;
+			flush();
+		};
+
+		config.error = onError;
+
+		var iterable = {};
+		iterable[Symbol.asyncIterator] = function()
+		{
+			return {
+				next: function()
+				{
+					return new Promise(function(resolve, reject) {
+						waiters.push({ resolve: resolve, reject: reject });
+						if (queue.length > 0 || hasError || finished || closed)
+						{
+							flush();
+						}
+						else if (!started)
+						{
+							started = true;
+							try
+							{
+								startParse();
+							}
+							catch (err)
+							{
+								onError(err);
+							}
+						}
+						else
+						{
+							flush();
+						}
+					});
+				},
+				return: function(value)
+				{
+					closed = true;
+					finished = true;
+					queue = [];
+					hasError = false;
+					failure = undefined;
+					var handle = activeHandle;
+					activeHandle = null;
+					abortActive(handle);
+					flush();
+					return Promise.resolve({ value: value, done: true });
+				}
+			};
+		};
+
+		return iterable;
 	}
 
 
