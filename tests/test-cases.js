@@ -1098,6 +1098,24 @@ var PARSE_TESTS = [
 		}
 	},
 	{
+		description: "Dynamic typing preserves arrays returned by transform but still converts strings",
+		input: 'values,count\r\n001,2\r\n2018-05-04T21:08:03.269Z,6',
+		config: {
+			header: true,
+			dynamicTyping: true,
+			transform: function(value, name) {
+				return name === 'values' ? value.split(';') : value;
+			}
+		},
+		expected: {
+			data: [
+				{values: ['001'], count: 2},
+				{values: ['2018-05-04T21:08:03.269Z'], count: 6}
+			],
+			errors: []
+		}
+	},
+	{
 		description: "Dynamic typing converts ISO date strings to Dates",
 		input: 'ISO date,long date\r\n2018-05-04T21:08:03.269Z,Fri May 04 2018 14:08:03 GMT-0700 (PDT)\r\n2018-05-08T15:20:22.642Z,Tue May 08 2018 08:20:22 GMT-0700 (PDT)',
 		config: { dynamicTyping: true },
