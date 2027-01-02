@@ -33,9 +33,15 @@ Usage
 ```js
 import Papa from 'papaparse';
 
-Papa.parse(file, config);
+const { data, errors } = Papa.parse('name,score\n"Lee, Sam",42', {
+    header: true,
+    dynamicTyping: true
+});
 
-const csv = Papa.unparse(data[, config]);
+console.log(data); // [{ name: 'Lee, Sam', score: 42 }]
+console.log(errors); // []
+
+const csv = Papa.unparse(data, { newline: '\n' });
 ```
 
 Homepage & Demo
