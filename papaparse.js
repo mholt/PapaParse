@@ -1451,7 +1451,10 @@ License: MIT
 					else if (ignoreLastRow)
 						return returnable();
 					if (comments && row.substring(0, commentsLen) === comments)
+					{
+						lastCursor = cursor;
 						continue;
+					}
 					if (stepIsFunction)
 					{
 						data = [];
@@ -1604,9 +1607,15 @@ License: MIT
 				// Comment found at start of new line
 				if (comments && row.length === 0 && input.substring(cursor, cursor + commentsLen) === comments)
 				{
-					if (nextNewline === -1)	// Comment ends at EOF
+					if (nextNewline === -1)
+					{
+						// Keep an unfinished comment until its newline or the end of the input.
+						if (!ignoreLastRow)
+							lastCursor = inputLen;
 						return returnable();
+					}
 					cursor = nextNewline + newlineLen;
+					lastCursor = cursor;
 					nextNewline = input.indexOf(newline, cursor);
 					if (nextDelim !== -1 && nextDelim < cursor)
 						nextDelim = input.indexOf(delim, cursor);
@@ -1704,7 +1713,8 @@ License: MIT
 			/** Returns an object with the results, errors, and meta. */
 			function returnable(stopped)
 			{
-				if (config.header && !baseIndex && data.length && !headerParsed)
+				// ParserHandle still requests a header after chunks containing only comments.
+				if (config.header && data.length && !headerParsed)
 				{
 					const result = data[0];
 					const headerCount = Object.create(null);
