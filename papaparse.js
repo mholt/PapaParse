@@ -296,7 +296,7 @@ License: MIT
 			if (_config.escapeFormulae instanceof RegExp) {
 				_escapeFormulae = _config.escapeFormulae;
 			} else if (typeof _config.escapeFormulae === 'boolean' && _config.escapeFormulae) {
-				_escapeFormulae =  /^[=+\-@\t\r].*$/;
+				_escapeFormulae = /^(?:[=+\-@\t\r]|[\s\x00-\x1F\x7F]+?[=+\-@])/; // eslint-disable-line no-control-regex
 			}
 		}
 
