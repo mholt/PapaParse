@@ -1214,7 +1214,7 @@ License: MIT
 
 		function parseDynamic(field, value)
 		{
-			if (shouldApplyDynamicTyping(field))
+			if (shouldApplyDynamicTyping(field) && typeof value === 'string')
 			{
 				if (value === 'true' || value === 'TRUE')
 					return true;
